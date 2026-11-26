@@ -271,7 +271,9 @@ export function getCycleGoalHeadline(
     return `Gain ${changeKg} kg in ${days}`;
   }
   if (profile.primaryGoal === "maintain") {
-    return `Hold ${profile.weightKg} kg for ${days}`;
+    // Maintenance has no finish line: "for N days" reads like a countdown
+    // toward something ending, when the whole goal is that it doesn't.
+    return `Hold ${profile.weightKg} kg`;
   }
   return null;
 }

@@ -16,9 +16,12 @@ describe("pricing", () => {
     expect(yearlySavingsPct("starter")).toBe(17);
   });
 
-  it("offers trials on yearly plans only", () => {
+  it("gives Starter and Pro a 7-day trial on both durations, none on Elite", () => {
     expect(trialDaysFor("starter", "yearly")).toBe(7);
-    expect(trialDaysFor("elite", "yearly")).toBe(7);
-    expect(trialDaysFor("pro", "quarterly")).toBe(0);
+    expect(trialDaysFor("starter", "quarterly")).toBe(7);
+    expect(trialDaysFor("pro", "yearly")).toBe(7);
+    expect(trialDaysFor("pro", "quarterly")).toBe(7);
+    expect(trialDaysFor("elite", "yearly")).toBe(0);
+    expect(trialDaysFor("elite", "quarterly")).toBe(0);
   });
 });

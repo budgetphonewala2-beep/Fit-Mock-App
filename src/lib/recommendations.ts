@@ -4,6 +4,7 @@ import { buildMealFromRecipe, buildMealWithItems } from "@/lib/meal-plan-engine"
 import { getMealSlots } from "@/lib/meal-plan-recipes";
 import {
   clamp,
+  loggedOnLocalDate,
   slugify,
   startOfTodayIso,
   toLocalIsoDate,
@@ -42,6 +43,33 @@ const dailyTemplate: Weekday[] = [
   "Sunday",
 ];
 const weeksPerMonth = 4.345;
+
+/**
+ * The weekly pace onboarding uses to turn a weight-delta into a timeline.
+ *
+ * - "lose": ~0.75% of body weight / week, clamped to [0.3, 1.0]. Lands a
+ *   50 kg user at 0.4 kg/wk and a 100 kg user at 0.75 kg/wk, matching the
+ *   clinical rule of thumb (0.5–1% / week) without punishing lighter users
+ *   with an aggressive fixed rate.
+ * - "gain": ~0.5% of body weight / week — about two-thirds of the loss
+ *   rate, honest about muscle gain being slower than fat loss without
+ *   drifting into "half a year to gain 5 kg" territory that feels
+ *   demotivating. Clamped to [0.3, 0.6]. A 50 kg user lands at 0.3 kg/wk
+ *   (goal in ~17 weeks for a 5 kg gain), a 100 kg user at 0.5 kg/wk.
+ *
+ * Callers that only have a delta (no direction) can pass "lose" as a
+ * reasonable default — the resulting timeline is then on the faster side
+ * of the band.
+ */
+export function getSafeWeeklyPaceKg(
+  weightKg: number,
+  direction: "lose" | "gain",
+) {
+  if (direction === "lose") {
+    return clamp(weightKg * 0.0075, 0.3, 1.0);
+  }
+  return clamp(weightKg * 0.005, 0.3, 0.6);
+}
 
 export function getFoodFlagsForDietaryPreference(
   preference: DietaryPreference,
@@ -218,11 +246,35 @@ export function getGoalCalculationDetails(profile: UserProfile) {
     }
   }
 
+  // The pace the user signed up for is `paceKgPerWeek`; the pace we'll
+  // actually deliver is derived from the (post-clamp) calorie delta. They
+  // differ when the requested pace needs a deficit/surplus beyond the
+  // safe-rate band for that goal — at which point the UI needs to be
+  // honest about how long reaching the goal will really take.
+  //
+  // Threshold of 0.05 kg/wk (≈50 g) suppresses nuisance mismatches from
+  // rounding and from goals whose pace was never set (base-offset branch).
+  const realisticPaceKgPerWeek =
+    paceKgPerWeek !== null
+      ? round((Math.abs(dailyCalorieAdjustment) * 7) / 7700)
+      : null;
+  const wasPaceClamped =
+    realisticPaceKgPerWeek !== null &&
+    paceKgPerWeek !== null &&
+    Math.abs(paceKgPerWeek) - realisticPaceKgPerWeek > 0.05;
+  const realisticWeeksToGoal =
+    realisticPaceKgPerWeek !== null && realisticPaceKgPerWeek > 0 && targetKg
+      ? Math.ceil(targetKg / realisticPaceKgPerWeek)
+      : null;
+
   return {
     targetKg: targetKg ?? null,
     durationMonths: durationMonths ?? null,
     durationWeeks,
     paceKgPerWeek,
+    realisticPaceKgPerWeek,
+    realisticWeeksToGoal,
+    wasPaceClamped,
     bmrCalories,
     maintenanceCalories,
     activityMultiplier,
@@ -825,7 +877,7 @@ export function generateCoachNote(
 
 export function getNutritionForDate(logs: MealLog[], dateIso: string) {
   return logs
-    .filter((log) => log.loggedAt.startsWith(dateIso))
+    .filter((log) => loggedOnLocalDate(log.loggedAt, dateIso))
     .reduce((total, log) => addNutrition(total, log.estimatedNutrition), zeroNutrition());
 }
 

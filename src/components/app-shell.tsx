@@ -13,6 +13,8 @@ import { CelebrationToast } from "@/components/celebration/celebration-toast";
 import { StreakMilestone } from "@/components/celebration/streak-milestone";
 import { ComebackCompleted } from "@/components/celebration/comeback-completed";
 import { NutritionDayCompleted } from "@/components/celebration/nutrition-day";
+import { WorkoutSessionCompleted } from "@/components/celebration/workout-completed";
+import { ChallengeCompleted } from "@/components/celebration/challenge-completed";
 import { DayFullyLogged } from "@/components/diet/day-fully-logged";
 
 function initials(name: string) {
@@ -165,6 +167,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <StreakMilestone />
       <ComebackCompleted />
       <NutritionDayCompleted />
+      <WorkoutSessionCompleted />
+      <ChallengeCompleted />
       <DayFullyLogged />
     </>
   );

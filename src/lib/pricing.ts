@@ -33,17 +33,22 @@ export function yearlySavingsPct(tier: SubscriptionTier) {
 }
 
 /**
- * Free trial length. Trials only come with yearly plans, so a trial that
- * converts commits to a full year; quarterly is paid from day one. Each
- * trial must also exist as a free-trial offer on that yearly base plan in
- * Play Console, or the paywall promises something Google won't apply.
+ * Free trial length. Starter and Pro carry a 7-day trial on both durations;
+ * Elite is 0 because it includes a real 1-on-1 trainer call and a free
+ * window would let users take the call and cancel without paying. The
+ * yearly discount is the edge that sells the longer commitment, so a trial
+ * does not need to do that work too.
+ *
+ * Each non-zero trial must also exist as a free-trial offer on the matching
+ * Play Console base plan (and StoreKit introductory offer), or the paywall
+ * promises something the store will not apply.
  */
-export const YEARLY_TRIAL_DAYS: Record<SubscriptionTier, number> = {
+export const TRIAL_DAYS: Record<SubscriptionTier, number> = {
   starter: 7,
   pro: 7,
-  elite: 7,
+  elite: 0,
 };
 
-export function trialDaysFor(tier: SubscriptionTier, duration: BillingDuration) {
-  return duration === "yearly" ? YEARLY_TRIAL_DAYS[tier] : 0;
+export function trialDaysFor(tier: SubscriptionTier, _duration: BillingDuration) {
+  return TRIAL_DAYS[tier];
 }

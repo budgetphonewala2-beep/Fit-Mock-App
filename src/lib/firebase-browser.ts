@@ -127,7 +127,11 @@ export async function reauthenticateAndRevokeApple(auth: Auth, user: User): Prom
   const { result, credential } = await appleCredential();
   await reauthenticateWithCredential(user, credential);
   if (result.authorizationCode) {
-    await revokeAccessToken(auth, result.authorizationCode);
+    // Best effort: a failed revoke must not leave the user unable to delete
+    // their account (the deletion itself is what App Review checks).
+    await revokeAccessToken(auth, result.authorizationCode).catch((error) => {
+      console.warn("Apple token revoke failed", error);
+    });
   }
 }
 

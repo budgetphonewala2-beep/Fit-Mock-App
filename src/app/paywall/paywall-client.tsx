@@ -372,15 +372,23 @@ export default function PaywallClient({ storeHost }: Props) {
   // the App Store / Play sheet will actually charge in the user's country.
   const priceLabel = storePrice ?? formatInr(selectedPrice.total);
 
-  const ctaLabel = isYearly
+  // Drive the CTA off trialDays, not duration: Elite has no trial on either
+  // duration (its 1-on-1 call makes a free week unit-economics suicide), so
+  // yearly-Elite would otherwise promote "Start 0-day free trial". Starter
+  // and Pro offer the trial on both durations.
+  const hasTrial = trialDays > 0;
+  const ctaLabel = hasTrial
     ? `Start ${trialDays}-day free trial`
     : `Start with ${selectedTier.name} · ${priceLabel}/${periodShort}`;
-  const ctaSubLine = isYearly ? `Then ${priceLabel}/yr` : null;
+  const ctaSubLine = hasTrial
+    ? `No payment today. ${priceLabel}/${periodShort} after.`
+    : null;
 
   const store = storePhrase(storeHost);
-  const renewalLine = isYearly
-    ? `Free for ${trialDays} days, then ${priceLabel} every year until cancelled. Cancel in ${store} before day ${trialDays} to avoid the charge.`
-    : `Renews every 3 months at ${priceLabel} until cancelled. Cancel anytime in ${store}.`;
+  const period = isYearly ? "year" : "3 months";
+  const renewalLine = hasTrial
+    ? `Free for ${trialDays} days, then ${priceLabel} every ${period} until cancelled. Cancel in ${store} before day ${trialDays} to avoid the charge.`
+    : `Renews every ${period} at ${priceLabel} until cancelled. Cancel anytime in ${store}.`;
 
   return (
     <div

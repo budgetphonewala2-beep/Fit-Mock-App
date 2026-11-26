@@ -16,6 +16,7 @@ import {
 import { nativeBridge } from "@/lib/native-bridge";
 import { useDietFit } from "@/components/providers/dietfit-provider";
 import { LegalFooter } from "@/components/legal/legal-footer";
+import { AppleLogo } from "@/components/ui/apple-logo";
 import { Button } from "@/components/ui/button";
 import {
   Screen,
@@ -169,7 +170,7 @@ export default function SignInPage() {
             disabled={isLoading}
             className="bg-black text-white hover:bg-black/90"
           >
-            {loadingProvider === "apple" ? <LoaderCircle className="fm-spin" /> : null}
+            {loadingProvider === "apple" ? <LoaderCircle className="fm-spin" /> : <AppleLogo />}
             {loadingProvider === "apple" ? "Opening Apple..." : "Continue with Apple"}
           </Button>
         ) : null}

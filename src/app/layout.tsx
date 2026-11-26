@@ -40,7 +40,9 @@ export const viewport = {
   userScalable: false,
   viewportFit: "cover",
   colorScheme: "light",
-  themeColor: "#fbf9f3",
+  // Match the sand background so PWA / mobile browser chrome blends with
+  // the app instead of showing a slightly off-white strip at the top.
+  themeColor: "#f5f1e8",
 };
 
 export default function RootLayout({

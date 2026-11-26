@@ -62,6 +62,7 @@ import {
   runWeeklyProgressionCheck,
 } from "@/lib/progression";
 import { startOfTodayIso } from "@/lib/utils";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 import type {
   CoachChatThread,
   DietTimelineMeal,
@@ -844,7 +845,10 @@ export function DietFitProvider({ children }: { children: React.ReactNode }) {
             }
           : nextPlan.profile,
         onboardingCompleted: true,
-        paywallCompleted: false,
+        // While the paywall is disabled (billing-flags.ts) new users bypass
+        // it entirely; flipping PAYWALL_ENABLED back on restores the old
+        // onboarding → paywall → app flow without touching this line.
+        paywallCompleted: !PAYWALL_ENABLED,
         userEmail: previous.userEmail ?? "demo@fitmonk.app",
       }),
     );

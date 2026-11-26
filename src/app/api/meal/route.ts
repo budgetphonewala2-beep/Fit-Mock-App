@@ -4,6 +4,12 @@ import { parseMealTextWithAi } from "@/lib/meal-ai";
 import { parseMealText } from "@/lib/meal-parser";
 import { mealRequestSchema } from "@/lib/validation";
 
+// Text parse is usually under 3 s, but a long meal line or a slow OpenAI
+// response can push past Vercel's default function limit. Keeping this in
+// step with /api/meal-photo so the WebView can't surface a raw "Load
+// failed" fetch error for either path.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const body = await request.json();
   const result = mealRequestSchema.safeParse(body);

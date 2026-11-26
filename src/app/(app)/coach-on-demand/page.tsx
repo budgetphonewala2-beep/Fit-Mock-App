@@ -24,11 +24,26 @@ import { IconBadge } from "@/components/glass/icon-badge";
 import { getGoalCycle, summarizeGoalCycle } from "@/lib/goal-cycle";
 import { getGoalSummary } from "@/lib/recommendations";
 import { startOfTodayIso } from "@/lib/utils";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
+import { useUserTier } from "@/lib/use-user-tier";
 import type { GoalCycleHardestPart } from "@/lib/types";
 
 const CALENDLY_URL =
   process.env.NEXT_PUBLIC_CALENDLY_URL ??
-  "https://calendly.com/contact-fitmonk/30min";
+  "https://calendly.com/trainers-fitmonk/30min";
+
+// Calendly prefills name and email from these query params, so the invitee
+// row in Calendly is tied to the user's Fitmonk account. UTM params make it
+// easy to tell in Calendly which bookings came from the app.
+function buildCalendlyUrl(email: string | null, name: string | null): string {
+  const params = new URLSearchParams();
+  if (email) params.set("email", email);
+  if (name) params.set("name", name);
+  params.set("utm_source", "fitmonk-app");
+  params.set("utm_medium", "coach-on-demand");
+  const qs = params.toString();
+  return qs ? `${CALENDLY_URL}?${qs}` : CALENDLY_URL;
+}
 
 const ELITE_WHAT_TO_EXPECT = [
   {
@@ -109,9 +124,13 @@ export default function CoachOnDemandPage() {
     return null;
   }
 
-  const tier = state.subscriptionTier ?? "starter";
-  const isElite = tier === "elite";
+  const { canAccess } = useUserTier();
+  const isElite = canAccess("trainerCall");
   const firstName = state.profile?.name?.split(" ")[0] ?? "there";
+  const calendlyBookingUrl = buildCalendlyUrl(
+    state.userEmail,
+    state.profile?.name ?? null,
+  );
 
   const backChevron = (
     <button
@@ -143,7 +162,7 @@ export default function CoachOnDemandPage() {
           </p>
 
           <a
-            href={CALENDLY_URL}
+            href={calendlyBookingUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3.5 text-[15px] font-semibold text-white shadow-[0_10px_22px_rgba(242,132,58,0.32)] transition active:scale-[0.98]"
@@ -153,7 +172,7 @@ export default function CoachOnDemandPage() {
             <ArrowRight className="h-4 w-4" />
           </a>
           <p className="mt-2 text-center text-[11px] text-white/55">
-            Opens Calendly in a new tab
+            Opens Calendly in a new tab. One call per month.
           </p>
         </div>
 
@@ -302,22 +321,26 @@ export default function CoachOnDemandPage() {
           ))}
         </ul>
 
-        <button
-          type="button"
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3.5 text-[15px] font-semibold text-white shadow-[0_10px_22px_rgba(242,132,58,0.32)] transition active:scale-[0.98]"
-          onClick={() =>
-            router.push("/paywall?upgrade=1&feature=trainer-call&return=/coach-on-demand")
-          }
-        >
-          <Crown className="h-4.5 w-4.5" />
-          Upgrade to Elite
-          <ArrowRight className="h-4 w-4" />
-        </button>
+        {PAYWALL_ENABLED ? (
+          <button
+            type="button"
+            className="mt-5 flex w-full items-center justify-center gap-2 rounded-full bg-accent px-5 py-3.5 text-[15px] font-semibold text-white shadow-[0_10px_22px_rgba(242,132,58,0.32)] transition active:scale-[0.98]"
+            onClick={() =>
+              router.push("/paywall?upgrade=1&feature=trainer-call&return=/coach-on-demand")
+            }
+          >
+            <Crown className="h-4.5 w-4.5" />
+            Upgrade to Elite
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        ) : null}
       </div>
 
-      <p className="relative mt-3 px-1 text-center text-[12px] text-foreground/55">
-        Cancel or switch back any time.
-      </p>
+      {PAYWALL_ENABLED ? (
+        <p className="relative mt-3 px-1 text-center text-[12px] text-foreground/55">
+          Cancel or switch back any time.
+        </p>
+      ) : null}
     </div>
   );
 }

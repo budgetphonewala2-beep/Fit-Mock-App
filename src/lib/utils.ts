@@ -41,6 +41,25 @@ export function toLocalIsoDate(date: Date) {
   return new Date(date.getTime() - timezoneOffsetMs).toISOString().slice(0, 10);
 }
 
+// `loggedAtIso` is a UTC timestamp from `new Date().toISOString()`; `localDateIso`
+// is the viewer's own local date (e.g. `startOfTodayIso()`). Returns true when
+// the two name the same calendar day in the viewer's timezone. Comparing
+// `loggedAt.startsWith(localDate)` is wrong east of UTC: a meal logged at 3 AM
+// IST has a UTC `loggedAt` on the previous day and never matches local today.
+export function loggedOnLocalDate(loggedAtIso: string, localDateIso: string) {
+  const parsed = new Date(loggedAtIso);
+  if (Number.isNaN(parsed.getTime())) return false;
+  return toLocalIsoDate(parsed) === localDateIso;
+}
+
+// Returns the viewer-local calendar day for a UTC log timestamp; the inverse
+// of pairing a log with a day the viewer sees.
+export function localDateForLoggedAt(loggedAtIso: string) {
+  const parsed = new Date(loggedAtIso);
+  if (Number.isNaN(parsed.getTime())) return loggedAtIso.slice(0, 10);
+  return toLocalIsoDate(parsed);
+}
+
 export function sum(numbers: number[]) {
   return numbers.reduce((total, current) => total + current, 0);
 }

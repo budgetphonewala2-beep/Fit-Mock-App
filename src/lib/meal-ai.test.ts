@@ -239,6 +239,83 @@ describe("buildMealParseResultFromAiSelection", () => {
     );
   });
 
+  it("reclaims an explicit gram weight the model dropped from the match", () => {
+    // Bug reproduced from the diet tab: the user typed "50 gram paneer" and
+    // the model came back with quantity 1 unit 'serving' (= 100 g of paneer),
+    // which doubled the macros. When the matched text clearly states grams,
+    // we override the model's unit/quantity with that weight.
+    const result = buildMealParseResultFromAiSelection(
+      {
+        items: [
+          {
+            catalogId: "paneer",
+            quantity: 1,
+            unit: "serving",
+            matchedText: "50 gram paneer",
+            confidence: 0.9,
+          },
+        ],
+        unmatchedItems: [],
+      },
+      "snack",
+      "50 gram paneer",
+    );
+
+    expect(result.parsedItems).toHaveLength(1);
+    const item = result.parsedItems[0];
+    expect(item.quantity).toBe(50);
+    expect(item.unit).toBe("gram");
+    // 18.3 g protein per 100 g paneer, scaled to 50 g = 9.15 g.
+    expect(item.nutrition.proteinG).toBeCloseTo(9.15, 1);
+  });
+
+  it("reclaims the weight from the raw text when the matched text dropped it", () => {
+    // Single-item meal: when the model's matchedText is a bare "paneer" but
+    // the user typed "50 gram paneer", we still rescue the weight from the
+    // raw text.
+    const result = buildMealParseResultFromAiSelection(
+      {
+        items: [
+          {
+            catalogId: "paneer",
+            quantity: 1,
+            unit: "serving",
+            matchedText: "paneer",
+            confidence: 0.9,
+          },
+        ],
+        unmatchedItems: [],
+      },
+      "snack",
+      "50 gram paneer",
+    );
+
+    expect(result.parsedItems[0].quantity).toBe(50);
+    expect(result.parsedItems[0].unit).toBe("gram");
+  });
+
+  it("leaves a weightless phrase on its 1 serving default", () => {
+    const result = buildMealParseResultFromAiSelection(
+      {
+        items: [
+          {
+            catalogId: "paneer",
+            quantity: 1,
+            unit: "serving",
+            matchedText: "paneer",
+            confidence: 0.9,
+          },
+        ],
+        unmatchedItems: [],
+      },
+      "snack",
+      "paneer",
+    );
+
+    expect(result.parsedItems[0].quantity).toBe(1);
+    expect(result.parsedItems[0].unit).toBe("serving");
+  });
+
   it("still works for text parsing, which sends no estimatedItems", () => {
     const result = buildMealParseResultFromAiSelection(
       {

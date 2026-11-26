@@ -15,8 +15,9 @@ export function firstMealShareText(streakLabel: string) {
   return shareText("🥗", `First meal logged on Fitmonk. ${streakLabel}.`);
 }
 
-export function workoutShareText(minutes: number) {
-  return shareText("💪", `${minutes}-min workout done on Fitmonk.`);
+export function workoutShareText(exercises: number) {
+  const noun = exercises === 1 ? "exercise" : "exercises";
+  return shareText("💪", `Workout done on Fitmonk. ${exercises} ${noun} in the bag.`);
 }
 
 export function streakShareText(days: number) {

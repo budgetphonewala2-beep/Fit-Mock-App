@@ -390,6 +390,23 @@ export function isNutritionDayHitToday(context: AchievementContext): boolean {
  */
 export const CELEBRATION_DAY_FULLY_LOGGED = "day-fully-logged";
 
+/**
+ * Day-scoped: fires once per day when the user has actually finished
+ * today's session -- every planned exercise checked off. Applies to both
+ * environments: logging one gym set after the warm-up weight is "started
+ * training", not "done training", and firing the full-screen celebration
+ * for it reads as premature. The screen is the reward for finishing,
+ * mid-session nudges belong elsewhere. Scoped by today's ISO so a
+ * second workout in the same day doesn't fire twice.
+ */
+export const CELEBRATION_WORKOUT_SESSION = "workout-session";
+
+export function isWorkoutLoggedToday(context: AchievementContext): boolean {
+  return context.workoutLogs.some(
+    (log) => log.sessionDate === context.today && log.completedSession,
+  );
+}
+
 const REPEATABLE_WIN_CATALOG: RepeatableWinDefinition[] = [
   {
     code: "comeback",
@@ -435,6 +452,19 @@ const REPEATABLE_WIN_CATALOG: RepeatableWinDefinition[] = [
     // On the log that completes the plan, while it's still that day.
     presentOn: "immediate",
   },
+  {
+    code: CELEBRATION_WORKOUT_SESSION,
+    label: "Workout done",
+    description: "You trained today.",
+    tier: "takeover",
+    // Above the diet-day wins: training is the rarer win of the day and
+    // reads as the bigger one. Still under comeback.
+    priority: 50,
+    scope: "day",
+    scopeKeyFor: (context) => context.today,
+    isWon: isWorkoutLoggedToday,
+    presentOn: "immediate",
+  },
   ...STREAK_LADDER.map(streakMilestoneDefinition),
 ];
 
@@ -476,6 +506,15 @@ export function isDayFullyLogged(context: AchievementContext): boolean {
  * asks the same ledger instead of growing its own persisted boolean.
  */
 export const CELEBRATION_FIRST_MEAL = "first-meal";
+
+/**
+ * One-off per challenge, enqueued the moment a challenge enrollment hits the
+ * end -- the challenges page watches for a fresh completion and fires it with
+ * `scopedCelebrationCode(CELEBRATION_CHALLENGE_COMPLETED, challengeId)`. The
+ * ID in the scope lets a user complete several challenges over time without
+ * the ledger thinking it's the same win.
+ */
+export const CELEBRATION_CHALLENGE_COMPLETED = "challenge-complete";
 
 export function hasSeenCelebration(seenCelebrations: string[] | undefined, code: string) {
   return (seenCelebrations ?? []).includes(code);
@@ -570,6 +609,15 @@ const CELEBRATION_PRESENTATION: Record<
     label: "First meal logged",
     description: "It starts here. Day 1 on the board.",
   },
+  // Completing a challenge is a rarer win than a day-scoped one (10-30 days
+  // of adherence), so it outranks the day-scoped wins but still sits under
+  // comeback and the streak ladder's top rungs.
+  [CELEBRATION_CHALLENGE_COMPLETED]: {
+    tier: "takeover",
+    priority: 200,
+    label: "Challenge complete",
+    description: "You finished the challenge.",
+  },
 };
 
 type Presentation = {
@@ -600,6 +648,8 @@ function presentationFor(baseCode: string): Presentation | null {
 const TAKEOVER_RENDERERS = new Set([
   CELEBRATION_FIRST_MEAL,
   CELEBRATION_DAY_FULLY_LOGGED,
+  CELEBRATION_WORKOUT_SESSION,
+  CELEBRATION_CHALLENGE_COMPLETED,
   "comeback",
   "nutrition-day",
   ...STREAK_LADDER.map((days) => `streak-${days}`),

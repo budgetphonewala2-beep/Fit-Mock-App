@@ -5,6 +5,7 @@ import { nativeBridge } from "@/lib/native-bridge";
 import { renderNutritionDayShareCard } from "@/lib/share-cards";
 import { nutritionDayShareText } from "@/lib/share-text";
 import { useDietFit } from "@/components/providers/dietfit-provider";
+import { loggedOnLocalDate, startOfTodayIso } from "@/lib/utils";
 
 const EXIT_MS = 280;
 const CODE = "nutrition-day";
@@ -31,9 +32,9 @@ export function NutritionDayCompleted() {
     if (!active) return 0;
     // Sum today's protein straight off the ledger so a refresh mid-celebration
     // still sees the same number the achievement layer used to fire it.
-    const today = new Date().toISOString().slice(0, 10);
+    const today = startOfTodayIso();
     return state.mealLogs
-      .filter((log) => log.loggedAt.startsWith(today))
+      .filter((log) => loggedOnLocalDate(log.loggedAt, today))
       .reduce((sum, log) => sum + log.estimatedNutrition.proteinG, 0);
   }, [active, state.mealLogs]);
 

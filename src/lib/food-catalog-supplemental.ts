@@ -186,6 +186,43 @@ const profiles = {
   savorySnack: nutrition(208, 5.8, 28, 8.2, 3.2, 24, 1.5),
   streetFood: nutrition(242, 6.7, 33, 9.4, 3.8, 30, 1.7),
   stuffedBread: nutrition(284, 8.4, 38, 10.6, 4.4, 42, 2),
+  // Leaves kneaded into the dough, not a potato filling, and lightly oiled
+  // on the tawa -- so a methi paratha or thepla is closer to a thicker roti
+  // than to an aloo/gobi paratha. Separate profile so the two families don't
+  // read the same calories.
+  leavesParatha: nutrition(265, 7.5, 39, 7.8, 5, 50, 2.2),
+  // Gourd- and leaf-family sabzi: lauki, tori, kaddu, karela, cabbage, saag.
+  // Lighter than the generic veg curry because the vegetable itself carries
+  // less starch and the recipe uses minimal oil (IFCT 2017 veg preparations).
+  lightVegCurry: nutrition(85, 2.6, 9, 4, 3.2, 38, 1.1),
+  // Deep-fried breakfast breads (bhatura, puri, luchi): refined-flour dough
+  // soaked in oil during frying. IFCT H051 (puri) + NIN recipe weight; a
+  // puri weighs ~25-30 g cooked, a bhatura ~60-70 g.
+  friedBread: nutrition(360, 8, 45, 15, 2.5, 20, 1.5),
+  // Indian sweets, by family. Aligned to IFCT 2017 sweet-category averages
+  // cross-checked with Nutritionix dish rows.
+  // Fried syrup-soaked (gulab jamun, jalebi, imarti).
+  sweetFried: nutrition(390, 5, 55, 17, 1, 70, 1.5, 0.3),
+  // Dry ghee/khoya/besan sweets (laddu, barfi, kaju katli, soan papdi).
+  sweetDry: nutrition(450, 9, 55, 22, 2, 60, 2, 0.3),
+  // Milk-based puddings (kheer, phirni, rabri, payasam).
+  sweetMilk: nutrition(165, 4.5, 24, 5, 0.5, 125, 0.4, 0.5),
+  // Fresh chhena sweets (rasgulla, sondesh, rasmalai, mishti doi).
+  sweetSoft: nutrition(220, 7, 35, 6, 0.3, 125, 0.5, 0.3),
+  // Halwa family (rava, gajar, moong dal) -- ghee + sugar + base.
+  sweetHalwa: nutrition(320, 5, 40, 16, 2, 80, 1.5, 0.3),
+  // Lassi and milk-based drinks (per 100 ml). Sweet lassi assumes ~3 tsp
+  // sugar; salted lassi is listed separately.
+  lassiSweet: nutrition(110, 3, 18, 3, 0, 110, 0.1, 0.4),
+  lassiSalted: nutrition(55, 3, 5, 2.5, 0, 100, 0.1, 0.4),
+  // Hot chai/coffee with milk and sugar, per 100 ml.
+  chaiCoffeeMilky: nutrition(55, 1.5, 7, 2, 0, 50, 0.1, 0.2),
+  // Water-based cooling drinks (nimbu paani, jaljeera), per 100 ml.
+  coolingDrink: nutrition(22, 0.2, 5.3, 0, 0.1, 10, 0.1),
+  // Fried savory snacks (chivda, mathri, murukku, chakli).
+  friedSnack: nutrition(510, 10, 55, 28, 3, 80, 2.5),
+  // Very rich fried snacks dominated by gram flour + oil (bhujia, sev).
+  richFriedSnack: nutrition(560, 18, 40, 35, 3, 60, 3),
   dalCurry: nutrition(118, 6.2, 15.4, 3.1, 4.7, 44, 2.2),
   vegCurry: nutrition(108, 3.7, 12.6, 4.9, 3.9, 36, 1.4),
   paneerCurry: nutrition(168, 9.4, 7.9, 11.7, 2.2, 182, 0.9, 0.3),
@@ -226,7 +263,7 @@ const westIndia: FoodCatalogItem[] = [
   serving("khandvi", "Khandvi", ["khandvi"], VEG_TAGS, profiles.savorySnack, 120, "6 rolls"),
   serving("fafda", "Fafda", ["fafda"], VEG_TAGS, profiles.savorySnack, 100, "1 serving"),
   serving("handvo", "Handvo", ["handvo"], VEG_TAGS, profiles.savorySnack, 130, "1 slice"),
-  serving("thepla", "Thepla", ["thepla", "methi thepla"], VEG_TAGS, profiles.stuffedBread, 100, "2 thepla"),
+  serving("thepla", "Thepla", ["thepla", "methi thepla"], VEG_TAGS, profiles.leavesParatha, 100, "2 thepla"),
   serving("khakhra", "Khakhra", ["khakhra"], VEG_TAGS, nutrition(410, 11, 62, 12, 8, 32, 3), 40, "2 khakhra"),
   bowl("sev-usal", "Sev Usal", ["sev usal", "usal"], VEG_TAGS, profiles.streetFood, 200),
   bowl("dal-dhokli", "Dal Dhokli", ["dal dhokli"], VEG_TAGS, profiles.dalCurry, 220),
@@ -250,7 +287,61 @@ const westIndia: FoodCatalogItem[] = [
 const northIndia: FoodCatalogItem[] = [
   serving("aloo-paratha", "Aloo Paratha", ["aloo paratha"], VEG_TAGS, profiles.stuffedBread, 120, "1 paratha"),
   serving("gobi-paratha", "Gobi Paratha", ["gobi paratha"], VEG_TAGS, profiles.stuffedBread, 120, "1 paratha"),
-  serving("methi-paratha", "Methi Paratha", ["methi paratha"], VEG_TAGS, profiles.stuffedBread, 110, "1 paratha"),
+  serving("methi-paratha", "Methi Paratha", ["methi paratha"], VEG_TAGS, profiles.leavesParatha, 80, "1 paratha"),
+  // Grated mooli (radish) stuffed in a wheat-flour paratha. Mooli is
+  // mostly water, so this sits lighter than aloo/gobi paratha. Portion
+  // 100 g per paratha (IFCT household measure for stuffed paratha).
+  serving(
+    "mooli-paratha",
+    "Mooli Paratha",
+    ["mooli paratha", "muli paratha", "radish paratha", "daikon paratha", "mooli ka paratha"],
+    VEG_TAGS,
+    profiles.leavesParatha,
+    100,
+    "1 paratha",
+  ),
+  // Paneer stuffed; richer and heavier than veg parathas. IFCT 2017
+  // paneer + wheat-flour composite; Nutritionix cross-check.
+  serving(
+    "paneer-paratha",
+    "Paneer Paratha",
+    ["paneer paratha", "cottage cheese paratha", "paneer ka paratha"],
+    DAIRY_TAGS,
+    nutrition(310, 11, 32, 14, 3, 160, 1.8, 0.4),
+    120,
+    "1 paratha",
+  ),
+  // Egg stuffed / egg-topped paratha, popular as a street-breakfast item.
+  serving(
+    "egg-paratha",
+    "Egg Paratha",
+    ["egg paratha", "anda paratha"],
+    MEAT_TAGS,
+    nutrition(275, 10, 30, 11, 2.4, 50, 2, 0.5),
+    120,
+    "1 paratha",
+  ),
+  // Minced chicken keema stuffed in a wheat paratha.
+  serving(
+    "chicken-paratha",
+    "Chicken Paratha",
+    ["chicken paratha", "chicken keema paratha", "murgh paratha"],
+    MEAT_TAGS,
+    nutrition(290, 13, 28, 13, 2, 42, 2.2, 0.4),
+    130,
+    "1 paratha",
+  ),
+  // Hand-crushed layered naan drenched in ghee, stuffed with paneer /
+  // potato. Signature Delhi street-food portion.
+  serving(
+    "chur-chur-naan",
+    "Chur Chur Naan",
+    ["chur chur naan", "churchur naan", "amritsari chur chur naan"],
+    DAIRY_TAGS,
+    nutrition(335, 9, 42, 14, 2.4, 60, 2),
+    140,
+    "1 naan",
+  ),
   serving(
     "pyaz-paratha",
     "Pyaz Paratha",
@@ -655,6 +746,250 @@ const planStaples: FoodCatalogItem[] = [
   }),
 ];
 
+// ─────────────────────────────────────────────────────────────────────────
+// Batch 1: Indian coverage expansion -- dals, saag, sabzi, chaat, breads,
+// sweets, beverages, namkeen, and a handful of regional/Mughlai additions.
+// Per-100 g values are IFCT 2017-aligned (ICMR-NIN), cross-checked against
+// Nutritionix. Portion grams follow NIN "Dietary Guidelines for Indians"
+// household measures. Each entry is a dish, not a raw ingredient, so the
+// per-100 g values are for the cooked composed dish.
+// ─────────────────────────────────────────────────────────────────────────
+
+const extraDals: FoodCatalogItem[] = [
+  bowl("dal-tadka", "Dal Tadka", ["dal tadka", "arhar dal tadka", "toor dal tadka"], VEG_TAGS, profiles.dalCurry, 180),
+  bowl("dal-fry", "Dal Fry", ["dal fry", "fried dal"], VEG_TAGS, profiles.dalCurry, 180),
+  bowl("moong-dal", "Moong Dal", ["moong dal", "yellow dal", "yellow moong dal"], VEG_TAGS, profiles.dalCurry, 180),
+  bowl("toor-dal", "Toor Dal", ["toor dal", "arhar dal", "tuvar dal"], VEG_TAGS, profiles.dalCurry, 180),
+  bowl("chana-dal-cooked", "Chana Dal", ["chana dal", "split chickpea dal"], VEG_TAGS, nutrition(135, 7, 20, 2.5, 5, 40, 2.2), 180),
+  bowl("masoor-dal", "Masoor Dal", ["masoor dal", "red lentil dal"], VEG_TAGS, profiles.dalCurry, 180),
+  bowl("urad-dal", "Urad Dal", ["urad dal", "kali dal", "whole urad dal", "black dal"], VEG_TAGS, nutrition(130, 7, 18, 3, 5.5, 44, 2.4), 180),
+  bowl("panchmel-dal", "Panchmel Dal", ["panchmel dal", "panchratna dal", "5 dal"], VEG_TAGS, nutrition(130, 6.8, 18, 3, 5, 42, 2.2), 180),
+  bowl("dal-palak", "Dal Palak", ["dal palak", "spinach dal"], VEG_TAGS, nutrition(108, 5.8, 13, 3, 4.4, 60, 2.4), 180),
+  bowl("dal-khichdi", "Dal Khichdi", ["dal khichdi", "khichdi"], VEG_TAGS, profiles.riceDish, 220),
+];
+
+const saagAndSabzi: FoodCatalogItem[] = [
+  // Saag family -- greens braised with a bit of oil/ghee and onion-tomato.
+  bowl("palak-sabzi", "Palak Sabzi", ["palak sabzi", "palak curry", "spinach sabzi", "cooked spinach"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("methi-sabzi", "Methi Sabzi", ["methi sabzi", "methi ki sabzi", "fenugreek sabzi"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("bathua-saag", "Bathua Saag", ["bathua saag", "bathua"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("haak-saag", "Haak Saag", ["haak saag", "haak", "kashmiri haak"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("mixed-saag", "Mixed Saag", ["mixed saag", "saag", "mix saag"], VEG_TAGS, profiles.lightVegCurry, 180),
+  // Common sabzi family not already in catalog.
+  bowl("aloo-matar", "Aloo Matar", ["aloo matar", "aloo mutter", "potato peas curry"], VEG_TAGS, nutrition(110, 3, 15, 4, 3, 24, 1), 180),
+  bowl("aloo-methi", "Aloo Methi", ["aloo methi", "aloo methi sabzi"], VEG_TAGS, nutrition(120, 3, 13, 6, 3.5, 36, 1.4), 180),
+  bowl("aloo-baingan", "Aloo Baingan", ["aloo baingan", "aloo baingan sabzi"], VEG_TAGS, nutrition(100, 2.4, 12, 4.8, 3, 22, 0.9), 180),
+  bowl("karela-sabzi", "Karela Sabzi", ["karela sabzi", "bitter gourd sabzi", "karela bhaji"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("lauki-sabzi", "Lauki Sabzi", ["lauki sabzi", "doodhi sabzi", "bottle gourd sabzi"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("kaddu-sabzi", "Kaddu Sabzi", ["kaddu sabzi", "pumpkin sabzi"], VEG_TAGS, nutrition(95, 1.8, 12, 4, 2.6, 24, 0.7), 180),
+  bowl("gobi-masala", "Gobi Masala", ["gobi masala", "cauliflower masala"], VEG_TAGS, profiles.vegCurry, 180),
+  bowl("cabbage-sabzi", "Cabbage Sabzi", ["cabbage sabzi", "patta gobi sabzi"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("tori-sabzi", "Tori Sabzi", ["tori sabzi", "turai sabzi", "ridge gourd sabzi"], VEG_TAGS, profiles.lightVegCurry, 180),
+  bowl("tinda-masala", "Tinda Masala", ["tinda masala", "tinda sabzi"], VEG_TAGS, profiles.lightVegCurry, 180),
+];
+
+const extraRice: FoodCatalogItem[] = [
+  bowl("moong-khichdi", "Moong Dal Khichdi", ["moong khichdi", "moong dal khichdi"], VEG_TAGS, nutrition(135, 5.5, 22, 2.5, 2.4, 20, 1.2), 220),
+  bowl("ghee-rice", "Ghee Rice", ["ghee rice", "nei choru"], VEG_TAGS, nutrition(190, 4, 28, 7, 1.2, 14, 1), 180),
+  bowl("mint-rice", "Mint Rice", ["mint rice", "pudina rice", "pudina pulao"], VEG_TAGS, profiles.riceDish, 180),
+  bowl("tahri", "Tahri", ["tahri", "tehri", "awadhi tahri"], VEG_TAGS, profiles.vegBiryani, 220),
+  bowl("zarda", "Zarda", ["zarda", "meethe chawal", "sweet rice"], VEG_TAGS, nutrition(275, 3.5, 48, 8, 1, 30, 0.8), 150),
+];
+
+const extraBreads: FoodCatalogItem[] = [
+  serving("bhatura", "Bhatura", ["bhatura", "bhature", "bhaturey"], VEG_TAGS, profiles.friedBread, 65, "1 bhatura"),
+  serving("puri", "Puri", ["puri", "poori"], VEG_TAGS, profiles.friedBread, 25, "2 puri"),
+  serving("luchi", "Luchi", ["luchi", "bengali luchi"], VEG_TAGS, profiles.friedBread, 25, "2 luchi"),
+  serving("plain-naan", "Plain Naan", ["plain naan", "naan bread", "butter naan"], DAIRY_TAGS, nutrition(310, 9, 50, 7, 2, 24, 1.8), 90, "1 naan"),
+];
+
+const extraChaat: FoodCatalogItem[] = [
+  serving("aloo-tikki", "Aloo Tikki", ["aloo tikki", "potato tikki"], VEG_TAGS, profiles.streetFood, 90, "2 tikki"),
+  bowl("dahi-vada", "Dahi Vada", ["dahi vada", "dahi bhalla"], DAIRY_TAGS, nutrition(165, 7, 18, 7, 1.8, 90, 1.1, 0.3), 150),
+  plate("dahi-puri", "Dahi Puri", ["dahi puri"], DAIRY_TAGS, profiles.streetFood, 160),
+  plate("papdi-chaat", "Papdi Chaat", ["papdi chaat"], DAIRY_TAGS, profiles.streetFood, 160),
+  serving("mumbai-sandwich", "Mumbai Sandwich", ["mumbai sandwich", "bombay sandwich", "veg grilled sandwich"], VEG_TAGS, nutrition(235, 7, 32, 9, 3, 55, 1.4), 180, "1 sandwich"),
+  serving("samosa", "Samosa", ["samosa", "aloo samosa"], VEG_TAGS, nutrition(290, 5.5, 32, 15, 2.2, 22, 1.4), 60, "1 samosa"),
+];
+
+const extraSouth: FoodCatalogItem[] = [
+  serving("masala-dosa", "Masala Dosa", ["masala dosa"], VEG_TAGS, nutrition(170, 4.4, 28, 4.8, 2, 18, 1.1), 180, "1 dosa"),
+  bowl("sakkarai-pongal", "Sakkarai Pongal", ["sakkarai pongal", "sweet pongal", "chakkara pongal"], VEG_TAGS, nutrition(245, 4.5, 40, 7.5, 1.3, 36, 1.1), 150),
+  bowl("kaara-kuzhambu", "Kaara Kuzhambu", ["kaara kuzhambu", "kara kuzhambu"], VEG_TAGS, profiles.vegCurry, 180),
+  plate("idli-sambar", "Idli Sambar", ["idli sambar", "idli with sambar"], VEG_TAGS, nutrition(135, 5, 23, 2.5, 2.5, 22, 1.4), 260),
+];
+
+const extraNorth: FoodCatalogItem[] = [
+  bowl("rogan-josh", "Rogan Josh", ["rogan josh", "roganjosh", "kashmiri lamb curry"], MEAT_TAGS, profiles.meatCurry, 180),
+  bowl("nihari", "Nihari", ["nihari", "mutton nihari", "beef nihari"], MEAT_TAGS, nutrition(205, 15, 7, 13, 1, 24, 1.8, 0.5), 200),
+  serving("paneer-tikka", "Paneer Tikka", ["paneer tikka"], DAIRY_TAGS, nutrition(220, 14, 6, 15, 1.4, 215, 1.1, 0.8), 140, "1 serving"),
+  bowl("laal-maas", "Laal Maas", ["laal maas", "lal maas", "rajasthani laal maas"], MEAT_TAGS, nutrition(210, 17, 5, 14, 1.2, 25, 2, 0.5), 180),
+  serving("tandoori-fish", "Tandoori Fish", ["tandoori fish", "tandoori machli"], MEAT_TAGS, nutrition(165, 22, 2, 7.5, 0.4, 32, 0.7, 1.4), 140, "1 serving"),
+  bowl("dal-bukhara", "Dal Bukhara", ["dal bukhara"], DAIRY_TAGS, nutrition(165, 6.5, 18, 7.5, 5, 60, 2.6), 180),
+  bowl("chicken-korma", "Chicken Korma", ["chicken korma"], MEAT_TAGS, nutrition(205, 14, 7, 13, 1.2, 55, 1.7, 0.4), 180),
+  bowl("veg-korma", "Veg Korma", ["veg korma", "vegetable korma", "navratan korma"], DAIRY_TAGS, nutrition(175, 5, 15, 10, 2.8, 70, 1.4, 0.2), 180),
+  bowl("egg-curry", "Egg Curry", ["egg curry", "anda curry"], MEAT_TAGS, nutrition(160, 10, 6, 10, 1.4, 58, 1.6, 0.9), 180),
+];
+
+const indianSweets: FoodCatalogItem[] = [
+  serving("gulab-jamun", "Gulab Jamun", ["gulab jamun"], DAIRY_TAGS, profiles.sweetFried, 60, "2 pieces"),
+  serving("jalebi", "Jalebi", ["jalebi", "jilebi"], VEG_TAGS, profiles.sweetFried, 60, "2 pieces"),
+  serving("besan-laddu", "Besan Laddu", ["besan laddu", "besan ladoo"], VEG_TAGS, profiles.sweetDry, 40, "1 laddu"),
+  serving("motichoor-laddu", "Motichoor Laddu", ["motichoor laddu", "motichur ladoo"], VEG_TAGS, profiles.sweetDry, 40, "1 laddu"),
+  serving("boondi-laddu", "Boondi Laddu", ["boondi laddu", "boondi ladoo"], VEG_TAGS, profiles.sweetDry, 40, "1 laddu"),
+  serving("kaju-katli", "Kaju Katli", ["kaju katli", "kaju barfi"], VEG_TAGS, profiles.sweetDry, 45, "3 pieces"),
+  serving("barfi-plain", "Barfi", ["barfi", "burfi", "milk barfi"], DAIRY_TAGS, profiles.sweetDry, 60, "2 pieces"),
+  serving("badam-barfi", "Badam Barfi", ["badam barfi"], DAIRY_TAGS, nutrition(480, 12, 50, 26, 3, 100, 2), 40, "2 pieces"),
+  serving("kalakand", "Kalakand", ["kalakand"], DAIRY_TAGS, nutrition(360, 10, 46, 15, 0.4, 200, 0.5, 0.4), 50, "1 piece"),
+  bowl("kheer", "Kheer", ["kheer", "rice kheer"], DAIRY_TAGS, profiles.sweetMilk, 150),
+  bowl("phirni", "Phirni", ["phirni"], DAIRY_TAGS, profiles.sweetMilk, 150),
+  bowl("rabri", "Rabri", ["rabri", "rabdi"], DAIRY_TAGS, nutrition(210, 7, 24, 9, 0, 240, 0.3, 0.5), 100),
+  bowl("rava-halwa", "Rava Halwa", ["rava halwa", "sooji halwa", "suji halwa"], VEG_TAGS, profiles.sweetHalwa, 120),
+  bowl("gajar-halwa", "Gajar Halwa", ["gajar halwa", "carrot halwa", "gajar ka halwa"], DAIRY_TAGS, nutrition(235, 4, 32, 10, 2.2, 95, 0.9, 0.3), 120),
+  bowl("moong-dal-halwa", "Moong Dal Halwa", ["moong dal halwa"], DAIRY_TAGS, nutrition(460, 9, 50, 24, 2, 80, 2.2, 0.3), 100),
+  serving("kulfi", "Kulfi", ["kulfi"], DAIRY_TAGS, nutrition(215, 5, 25, 10, 0.1, 160, 0.2, 0.4), 70, "1 kulfi"),
+  serving("mysore-pak", "Mysore Pak", ["mysore pak"], VEG_TAGS, nutrition(500, 6, 50, 32, 1.4, 20, 1.2), 60, "2 pieces"),
+  serving("soan-papdi", "Soan Papdi", ["soan papdi", "son papdi"], VEG_TAGS, nutrition(470, 7, 60, 22, 1, 30, 1.5), 50, "2 pieces"),
+];
+
+const bengaliSweets: FoodCatalogItem[] = [
+  bowl("mishti-doi", "Mishti Doi", ["mishti doi", "mithi dahi", "sweet curd"], DAIRY_TAGS, nutrition(190, 5, 32, 4, 0, 160, 0.2, 0.4), 100),
+  serving("rasgulla", "Rasgulla", ["rasgulla", "roshogolla"], DAIRY_TAGS, profiles.sweetSoft, 80, "2 pieces"),
+  serving("sondesh", "Sondesh", ["sondesh", "sandesh"], DAIRY_TAGS, nutrition(260, 10, 35, 9, 0, 140, 0.4, 0.3), 60, "2 pieces"),
+  serving("rasmalai", "Rasmalai", ["rasmalai", "ras malai"], DAIRY_TAGS, nutrition(240, 8, 30, 10, 0, 180, 0.4, 0.4), 120, "2 pieces"),
+];
+
+const beverages: FoodCatalogItem[] = [
+  createFood({
+    id: "lassi-sweet",
+    name: "Sweet Lassi",
+    aliases: ["sweet lassi", "lassi", "meethi lassi"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: profiles.lassiSweet,
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 250,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "lassi-salted",
+    name: "Salted Lassi",
+    aliases: ["salted lassi", "namkeen lassi"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: profiles.lassiSalted,
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 250,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "mango-lassi",
+    name: "Mango Lassi",
+    aliases: ["mango lassi"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: nutrition(115, 2.6, 20, 2.8, 0.4, 100, 0.2, 0.3),
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 250,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "chaas",
+    name: "Chaas",
+    aliases: ["chaas", "chach", "buttermilk"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: nutrition(30, 1.6, 2.8, 1.1, 0.1, 100, 0.1, 0.3),
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 200,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "badam-milk",
+    name: "Badam Milk",
+    aliases: ["badam milk", "almond milk shake", "badam doodh"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: nutrition(140, 5.5, 15, 6, 0.6, 180, 0.3, 0.5),
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 200,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "masala-chai",
+    name: "Masala Chai",
+    aliases: ["masala chai", "chai", "milk tea", "tea"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: profiles.chaiCoffeeMilky,
+    portionLabel: "1 cup",
+    portionUnit: "milliliter",
+    portionGrams: 150,
+    portionAliases: ["cup", "glass"],
+  }),
+  createFood({
+    id: "filter-coffee",
+    name: "Filter Coffee",
+    aliases: ["filter coffee", "south indian coffee", "degree coffee", "coffee"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: profiles.chaiCoffeeMilky,
+    portionLabel: "1 cup",
+    portionUnit: "milliliter",
+    portionGrams: 150,
+    portionAliases: ["cup", "glass"],
+  }),
+  createFood({
+    id: "nimbu-paani",
+    name: "Nimbu Paani",
+    aliases: ["nimbu paani", "lemonade", "nimbu pani", "shikanji"],
+    tags: VEG_TAGS,
+    nutritionPer100g: profiles.coolingDrink,
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 250,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "thandai",
+    name: "Thandai",
+    aliases: ["thandai"],
+    tags: DAIRY_TAGS,
+    nutritionPer100g: nutrition(130, 3.5, 18, 4.8, 0.6, 95, 0.4, 0.3),
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 200,
+    portionAliases: ["glass", "cup"],
+  }),
+  createFood({
+    id: "jaljeera",
+    name: "Jaljeera",
+    aliases: ["jaljeera", "jal jeera"],
+    tags: VEG_TAGS,
+    nutritionPer100g: nutrition(15, 0.3, 3.5, 0, 0.3, 10, 0.3),
+    portionLabel: "1 glass",
+    portionUnit: "milliliter",
+    portionGrams: 150,
+    portionAliases: ["glass", "cup"],
+  }),
+];
+
+const namkeen: FoodCatalogItem[] = [
+  serving("chivda", "Chivda", ["chivda", "poha chivda", "farsan"], VEG_TAGS, profiles.friedSnack, 30, "1 small bowl"),
+  serving("sev", "Sev", ["sev", "sev namkeen"], VEG_TAGS, profiles.richFriedSnack, 20, "1 small bowl"),
+  serving("bhujia", "Bhujia", ["bhujia", "bikaneri bhujia", "aloo bhujia"], VEG_TAGS, profiles.richFriedSnack, 30, "1 small bowl"),
+  serving("murukku", "Murukku", ["murukku", "chakli"], VEG_TAGS, profiles.friedSnack, 30, "2 pieces"),
+  serving("mathri", "Mathri", ["mathri", "mathari"], VEG_TAGS, profiles.friedSnack, 30, "2 pieces"),
+  serving("mixture-namkeen", "Mixture", ["mixture", "farsan mixture", "namkeen mixture"], VEG_TAGS, profiles.friedSnack, 30, "1 small bowl"),
+];
+
+const extraBreakfastAndEgg: FoodCatalogItem[] = [
+  serving("bread-omelette", "Bread Omelette", ["bread omelette", "omelette with bread"], MEAT_TAGS, nutrition(225, 11, 20, 11, 1.4, 70, 1.7, 0.6), 160, "1 serving"),
+  bowl("egg-bhurji", "Egg Bhurji", ["egg bhurji", "anda bhurji"], MEAT_TAGS, nutrition(175, 12, 4, 12, 0.8, 60, 1.6, 0.9), 150),
+  bowl("paneer-bhurji", "Paneer Bhurji", ["paneer bhurji"], DAIRY_TAGS, nutrition(205, 13, 5, 15, 1.2, 240, 1.1, 0.5), 150),
+  serving("moong-dal-chilla", "Moong Dal Chilla", ["moong dal chilla", "moong chilla", "pesarattu chilla"], VEG_TAGS, nutrition(145, 7, 20, 3.5, 3, 24, 1.8), 100, "2 chilla"),
+  serving("dal-vada", "Dal Vada", ["dal vada", "masala vada", "paruppu vadai"], VEG_TAGS, nutrition(255, 8.5, 28, 11, 3.5, 36, 2.1), 70, "2 vada"),
+  serving("aloo-sandwich", "Aloo Sandwich", ["aloo sandwich", "potato sandwich"], VEG_TAGS, nutrition(220, 6, 32, 7, 2.4, 50, 1.3), 180, "1 sandwich"),
+];
+
 export const supplementalFoodCatalog: FoodCatalogItem[] = [
   ...planStaples,
   ...fruits,
@@ -663,4 +998,16 @@ export const supplementalFoodCatalog: FoodCatalogItem[] = [
   ...southIndia,
   ...eastNortheast,
   ...internationalFoods,
+  ...extraDals,
+  ...saagAndSabzi,
+  ...extraRice,
+  ...extraBreads,
+  ...extraChaat,
+  ...extraSouth,
+  ...extraNorth,
+  ...indianSweets,
+  ...bengaliSweets,
+  ...beverages,
+  ...namkeen,
+  ...extraBreakfastAndEgg,
 ];

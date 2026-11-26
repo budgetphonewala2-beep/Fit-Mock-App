@@ -784,8 +784,8 @@ export async function renderNutritionDayShareCard({
 /* ────────────────────────── workout card ────────────────────────────── */
 
 export type WorkoutShareCardInput = {
-  /** Duration in minutes. */
-  minutes: number;
+  /** Number of exercises completed in the session. */
+  exercises: number;
 } & ShareCardSignature;
 
 /**
@@ -793,10 +793,12 @@ export type WorkoutShareCardInput = {
  * variation, because a session isn't a milestone or a challenge, it's just a
  * clean win worth showing. Headline is a fixed "Congrats" line rather than
  * the session name; the friend receiving the share cares about the fact of
- * the session, not what specifically was in it.
+ * the session, not what specifically was in it. The medallion counts
+ * exercises done -- the one number we know honestly for both gym and home,
+ * unlike minutes which only reflect the plan's intended length.
  */
 export async function renderWorkoutShareCard({
-  minutes,
+  exercises,
   userName,
   achievedOn,
   detail,
@@ -831,7 +833,10 @@ export async function renderWorkoutShareCard({
     ink: "#06231E",
     rings: 2,
   });
-  drawMedallionNumberWithCaption(ctx, fonts, String(minutes), "MIN", "#06231E");
+  // Singular when it's exactly one exercise; otherwise plural. Protects
+  // the share image from reading "1 EXERCISES".
+  const caption = exercises === 1 ? "EXERCISE" : "EXERCISES";
+  drawMedallionNumberWithCaption(ctx, fonts, String(exercises), caption, "#06231E");
 
   drawHeadline(ctx, fonts, "Congrats for finishing\nyour workout session!", INK);
   drawBottomLogo(ctx, logo);

@@ -377,7 +377,8 @@ describe("getCycleGoalHeadline", () => {
   it("names the change and the cycle length for weight goals", () => {
     expect(getCycleGoalHeadline({ ...base, primaryGoal: "lose-weight" }, 91)).toBe("Lose 5 kg in 91 days");
     expect(getCycleGoalHeadline({ ...base, primaryGoal: "build-muscle" }, 61)).toBe("Gain 5 kg in 61 days");
-    expect(getCycleGoalHeadline({ ...base, primaryGoal: "maintain" }, 91)).toBe("Hold 78 kg for 91 days");
+    // Maintenance is a routine, not a countdown: no "for N days" tail.
+    expect(getCycleGoalHeadline({ ...base, primaryGoal: "maintain" }, 91)).toBe("Hold 78 kg");
   });
 
   it("has no headline without a number to aim at", () => {

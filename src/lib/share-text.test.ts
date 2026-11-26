@@ -11,7 +11,7 @@ import {
 
 const allTexts = [
   firstMealShareText("Day 1 streak started"),
-  workoutShareText(45),
+  workoutShareText(5),
   streakShareText(7),
   challengeShareText("30-Day Protein"),
   nutritionDayShareText(),
@@ -43,8 +43,15 @@ describe("share text", () => {
   });
 
   it("puts the numbers in", () => {
-    expect(workoutShareText(45)).toContain("45-min workout");
+    expect(workoutShareText(5)).toContain("5 exercises");
     expect(streakShareText(7)).toContain("7-day streak");
     expect(challengeShareText("Hydration Week")).toContain("Hydration Week challenge");
+  });
+
+  it("uses singular for a one-exercise session", () => {
+    // Guards against "1 exercises" leaking through if the celebration fires
+    // on a session with a single move done.
+    expect(workoutShareText(1)).toContain("1 exercise ");
+    expect(workoutShareText(1)).not.toContain("exercises");
   });
 });

@@ -96,7 +96,9 @@ export function MuscleCoverageCard({
       aria-expanded={expanded}
       className={cn(
         "flex h-[118px] w-full flex-col rounded-[22px] px-3 py-3 text-left transition active:scale-[0.98]",
-        expanded ? "glass-tint border-foreground/60" : "glass",
+        expanded
+          ? "bg-accent text-white shadow-[0_10px_22px_rgba(242,132,58,0.28)]"
+          : "glass",
       )}
     >
       <span className="flex items-center gap-2">
@@ -143,7 +145,9 @@ export function MuscleCoverageCard({
       aria-expanded={expanded}
       className={cn(
         "flex w-full flex-col items-center justify-center rounded-[14px] px-1 py-1.5 text-center transition active:scale-[0.98]",
-        expanded ? "glass-tint border-foreground/60" : "glass-inset",
+        expanded
+          ? "bg-accent text-white shadow-[0_10px_22px_rgba(242,132,58,0.28)]"
+          : "glass-inset",
       )}
     >
       <span className="flex w-full min-w-0 items-center justify-center gap-1 text-[10px]">

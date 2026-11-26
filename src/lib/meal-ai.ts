@@ -592,6 +592,58 @@ function wordsOf(text: string) {
   );
 }
 
+// Matches an explicit weight like "50 g", "50 gram", "250 ml", "0.5 kg" in a
+// phrase. Returns the numeric amount and its canonical unit, or null.
+const EXPLICIT_WEIGHT_REGEX =
+  /(\d+(?:\.\d+)?)\s*(kg|kilograms?|kilos?|g|gm|gms|grams?|ml|milliliters?|millilitres?|l|litres?|liters?)\b/i;
+
+function readExplicitWeight(text: string): { quantity: number; unit: string } | null {
+  const match = text.match(EXPLICIT_WEIGHT_REGEX);
+  if (!match) {
+    return null;
+  }
+  const value = Number(match[1]);
+  if (!Number.isFinite(value) || value <= 0) {
+    return null;
+  }
+  return { quantity: value, unit: normalizeUnit(match[2]) };
+}
+
+// The model intermittently drops an explicit weight the user typed ("50 gram
+// paneer" comes back as "1 serving paneer"), which inflates the macros for the
+// portion by whatever ratio the serving is. When the matched text (or, for a
+// single-item meal, the raw text) clearly states weight, use that weight over
+// whatever quantity/unit the model returned. Skipped for protein supplements,
+// where the gram number is a protein claim, not the portion's own weight.
+function reclaimExplicitWeight(args: {
+  selected: AiCatalogSelection;
+  rawText: string;
+  totalSelected: number;
+}): { quantity: number; unit: string } {
+  const normalizedUnit = normalizeUnit(args.selected.unit);
+  const combinedText = `${args.selected.matchedText} ${args.selected.catalogId}`;
+  if (PROTEIN_SUPPLEMENT_KEYWORDS.test(combinedText)) {
+    return { quantity: args.selected.quantity, unit: normalizedUnit };
+  }
+
+  const explicit =
+    readExplicitWeight(args.selected.matchedText) ??
+    (args.totalSelected === 1 ? readExplicitWeight(args.rawText) : null);
+
+  if (!explicit) {
+    return { quantity: args.selected.quantity, unit: normalizedUnit };
+  }
+
+  if (
+    normalizedUnit === explicit.unit &&
+    Math.abs(args.selected.quantity - explicit.quantity) < 0.01
+  ) {
+    return { quantity: args.selected.quantity, unit: normalizedUnit };
+  }
+
+  return explicit;
+}
+
 // Keeps a catalog match only when the user's phrase and the catalog item name
 // agree on their specific (non-generic) words. The model can't stand in paneer
 // or chicken curry when the user wrote chicken bharta: "chicken" alone is too
@@ -620,6 +672,7 @@ function isCatalogMatchPlausible(matchedText: string, item: { name: string; alia
 export function buildMealParseResultFromAiSelection(
   extraction: AiMealExtraction,
   mealType: MealType,
+  rawText = "",
 ): MealParseResult {
   const parsedItems = [];
   const unmatchedSegments = [...extraction.unmatchedItems];
@@ -650,10 +703,16 @@ export function buildMealParseResultFromAiSelection(
       continue;
     }
 
+    const { quantity, unit } = reclaimExplicitWeight({
+      selected: selectedItem,
+      rawText,
+      totalSelected: extraction.items.length,
+    });
+
     const parsedItem = createParsedMealItem({
       item,
-      quantity: selectedItem.quantity,
-      unit: normalizeUnit(selectedItem.unit),
+      quantity,
+      unit,
       confidence: Math.max(0.4, Math.min(0.99, selectedItem.confidence)),
     });
 
@@ -704,7 +763,7 @@ export async function parseMealTextWithAi(
             {
               type: "input_text",
               text:
-                "You extract meal items from a typed description for a nutrition app, mostly Indian home food. HARD RULES: (1) Every item you return — in items, estimatedItems, or unmatchedItems — must correspond to a specific food phrase the user actually wrote. Never add a food the user did not write, even if you think it would commonly go with the meal; do not expand a single dish into its ingredients (chicken bharta is not 'chicken + paneer + onion'). (2) Each food phrase the user wrote appears in EXACTLY ONE output list, never in two. (3) A catalog item only matches a user phrase when the catalog item's name or an alias names THE SAME DISH as the user phrase — same preparation, not just the same protein. The last word (the dish type, e.g. bharta, bhurji, bhorta, poha, upma, khichdi, chila, pulao, biryani, tikka, curry) must align. Different dish types are never a match even when the protein is the same: 'chicken bharta' does NOT match 'chicken curry', 'butter chicken', 'chicken tikka', or 'grilled chicken' — bharta is its own dish. If the catalog has no entry whose name/alias names the same dish, the phrase goes to estimatedItems with the user's words as the name, never to the catalog as a near-cousin, and never into items at all. (4) Nutrition self-consistency for every estimatedItems entry: proteinG, carbsG and fatsG must each be non-negative. For a non-supplement food with a stated weight (e.g. '100 g paneer', '50 g biscuit'), proteinG + carbsG + fatsG must not exceed that weight. calories must always equal 4*proteinG + 4*carbsG + 9*fatsG, rounded to the nearest whole number. fiberG is a subset of carbsG, so fiberG <= carbsG. (5) Protein supplement rule: when the phrase names a protein supplement (whey, casein, isolate, mass gainer, 'protein powder', 'protein scoop', BCAA, EAA, collagen) AND states a gram number next to it (e.g. '25 g protein scoop', '30gm whey', '1 scoop 25g protein'), that gram number is the GRAMS OF PROTEIN the serving delivers, NOT the total weight of the powder. Return proteinG equal to that number and add the small realistic carbsG and fatsG typical of the supplement (whey isolate: ~1-3 g carbs, ~0-1 g fat; whey concentrate: ~3-5 g carbs, ~1-3 g fat; mass gainer: much higher carbs). Rule (4)'s weight cap does not apply in this case because the gram number is a macro amount, not a portion weight. HOW TO SORT EACH USER PHRASE: (a) if the phrase names the same dish as a catalog item (per rule 3), put it in items with that catalogId; (b) if it is a real dish the catalog does not have under the same name (for example chicken bharta, paneer bhurji, ragi porridge, poha, upma, khichdi, millet or a regional dish), put it in estimatedItems with its real common name, the stated or implied portion (quantity and a unit such as bowl, cup, piece, roti or gram) and your best nutrition estimate for that whole portion (calories, proteinG, carbsG, fatsG, fiberG); (c) only use unmatchedItems for phrases you genuinely cannot identify. Lower confidence when the dish or portion is uncertain. Ignore bracketed labels such as [Post workout]. Preserve explicit quantities and units from the meal text. Use 'serving' when quantity is implied rather than stated.",
+                "You extract meal items from a typed description for a nutrition app, mostly Indian home food. HARD RULES: (1) Every item you return — in items, estimatedItems, or unmatchedItems — must correspond to a specific food phrase the user actually wrote. Never add a food the user did not write, even if you think it would commonly go with the meal; do not expand a single dish into its ingredients (chicken bharta is not 'chicken + paneer + onion'). (2) Each food phrase the user wrote appears in EXACTLY ONE output list, never in two. (3) A catalog item only matches a user phrase when the catalog item's name or an alias names THE SAME DISH as the user phrase — same preparation, not just the same protein. The last word (the dish type, e.g. bharta, bhurji, bhorta, poha, upma, khichdi, chila, pulao, biryani, tikka, curry) must align. Different dish types are never a match even when the protein is the same: 'chicken bharta' does NOT match 'chicken curry', 'butter chicken', 'chicken tikka', or 'grilled chicken' — bharta is its own dish. If the catalog has no entry whose name/alias names the same dish, the phrase goes to estimatedItems with the user's words as the name, never to the catalog as a near-cousin, and never into items at all. (4) Nutrition self-consistency for every estimatedItems entry: proteinG, carbsG and fatsG must each be non-negative. For a non-supplement food with a stated weight (e.g. '100 g paneer', '50 g biscuit'), proteinG + carbsG + fatsG must not exceed that weight. calories must always equal 4*proteinG + 4*carbsG + 9*fatsG, rounded to the nearest whole number. fiberG is a subset of carbsG, so fiberG <= carbsG. (5) Protein supplement rule: when the phrase names a protein supplement (whey, casein, isolate, mass gainer, 'protein powder', 'protein scoop', BCAA, EAA, collagen) AND states a gram number next to it (e.g. '25 g protein scoop', '30gm whey', '1 scoop 25g protein'), that gram number is the GRAMS OF PROTEIN the serving delivers, NOT the total weight of the powder. Return proteinG equal to that number and add the small realistic carbsG and fatsG typical of the supplement (whey isolate: ~1-3 g carbs, ~0-1 g fat; whey concentrate: ~3-5 g carbs, ~1-3 g fat; mass gainer: much higher carbs). Rule (4)'s weight cap does not apply in this case because the gram number is a macro amount, not a portion weight. (6) Protein-fortified regular food rule: when the phrase contains 'Xg protein' / 'Xgm protein' / 'X grams protein' next to a REGULAR FOOD word (not a supplement word from rule 5) — for example '25gm protein oats bowl', '20g protein roti', '15g protein smoothie', '10g protein chips', a '25g protein bar' — treat it as that regular food portion marketed as delivering X grams of protein. Put it in estimatedItems with the food's real name (e.g. 'protein oats bowl'), set proteinG = X, and give realistic carbsG and fatsG for the base portion (an oats bowl is still ~30-45 g carbs and ~5-8 g fat even when fortified; a roti still ~15-20 g carbs; a smoothie ~25-40 g carbs depending on fruit). This is NOT a supplement, so rule (4)'s weight cap does not apply, but calories = 4*P + 4*C + 9*F still holds. (7) Generic Indian legume rule: 'pulse', 'pulses', 'dal', 'daal', 'lentils' with no specific legume name (toor, moong, chana, masoor, urad, rajma, kidney, chickpea) means a generic mixed-dal bowl. Do NOT mark as unmatched. Put it in estimatedItems as 'mixed dal' (or the user's exact word) with a cooked-bowl portion — roughly 180 kcal, 10 g protein, 25 g carbs, 2 g fat, 6 g fiber per bowl, scaled to the stated quantity. (8) Default to estimate, not unmatched: unmatchedItems is only for genuinely unidentifiable phrases (random letters, typos you cannot resolve, or a word that isn't a food). If a phrase names ANY food concept you can picture — even a generic category like 'snack', 'sweets', 'curry' — put a conservative estimate into estimatedItems with lower confidence rather than dropping it to unmatched. HOW TO SORT EACH USER PHRASE: (a) if the phrase names the same dish as a catalog item (per rule 3), put it in items with that catalogId; (b) if it is a real dish the catalog does not have under the same name (for example chicken bharta, paneer bhurji, ragi porridge, poha, upma, khichdi, millet or a regional dish), put it in estimatedItems with its real common name, the stated or implied portion (quantity and a unit such as bowl, cup, piece, roti or gram) and your best nutrition estimate for that whole portion (calories, proteinG, carbsG, fatsG, fiberG); (c) only use unmatchedItems for phrases you genuinely cannot identify per rule (8). Lower confidence when the dish or portion is uncertain. Ignore bracketed labels such as [Post workout]. Preserve explicit quantities and units from the meal text EXACTLY: when the phrase states a weight or volume like '50 gram paneer', '150 g rice', '250 ml milk', '0.5 kg mango', the matching catalog item MUST come back with quantity equal to that number and unit equal to that weight/volume unit ('gram', 'milliliter', 'kilogram' or 'liter' after normalization), never '1 serving' or any rounded version. Use 'serving' only when the user gave no amount at all.",
             },
           ],
         },
@@ -745,7 +804,7 @@ export async function parseMealTextWithAi(
     throw new Error("OpenAI meal extraction returned an unexpected shape.");
   }
 
-  return buildMealParseResultFromAiSelection(parsedJson, mealType);
+  return buildMealParseResultFromAiSelection(parsedJson, mealType, rawText);
 }
 
 export async function parseMealPhotoWithAi(
@@ -774,7 +833,7 @@ export async function parseMealPhotoWithAi(
             {
               type: "input_text",
               text:
-                "You analyze meal photos for a nutrition app, mostly Indian home food. First identify what each visible food actually is, then estimate practical portions conservatively. If a food is genuinely the same as a catalog item, put it in items with that catalogId, and set matchedText to a short human-readable label like '2 roti', 'paneer sabji', or 'milk 250ml'. If it is a different dish that the catalog does not have (for example ragi porridge, dalia, poha, upma, khichdi, millet or a regional dish), do NOT substitute the closest catalog item: put it in estimatedItems with its real common name, the portion shown (quantity and a unit such as bowl, cup, piece or gram) and your best nutrition estimate for that whole portion (calories, proteinG, carbsG, fatsG, fiberG). Nutrition self-consistency for every estimatedItems entry: proteinG, carbsG and fatsG must each be non-negative. For a non-supplement food with a visible or stated weight (e.g. '100 g paneer'), proteinG + carbsG + fatsG must not exceed that weight. calories must always equal 4*proteinG + 4*carbsG + 9*fatsG, rounded to the nearest whole number. fiberG is a subset of carbsG, so fiberG <= carbsG. Protein supplement rule: when the hint or label names a protein supplement (whey, casein, isolate, mass gainer, 'protein powder', 'protein scoop', BCAA, EAA, collagen) AND states a gram number next to it, that number is the GRAMS OF PROTEIN the serving delivers, not the total powder weight. Return proteinG equal to that number and add the small realistic carbsG and fatsG typical of the supplement; the weight cap above does not apply in this case. Lower confidence when the dish or portion is uncertain. Use the optional hint as supporting context, never as a replacement for what you can see, though it can name a dish you can't tell apart by eye. Only use unmatchedItems for things you can see but cannot identify at all.",
+                "You analyze meal photos for a nutrition app, mostly Indian home food. First identify what each visible food actually is, then estimate practical portions conservatively. If a food is genuinely the same as a catalog item, put it in items with that catalogId, and set matchedText to a short human-readable label like '2 roti', 'paneer sabji', or 'milk 250ml'. If it is a different dish that the catalog does not have (for example ragi porridge, dalia, poha, upma, khichdi, millet or a regional dish), do NOT substitute the closest catalog item: put it in estimatedItems with its real common name, the portion shown (quantity and a unit such as bowl, cup, piece or gram) and your best nutrition estimate for that whole portion (calories, proteinG, carbsG, fatsG, fiberG). Nutrition self-consistency for every estimatedItems entry: proteinG, carbsG and fatsG must each be non-negative. For a non-supplement food with a visible or stated weight (e.g. '100 g paneer'), proteinG + carbsG + fatsG must not exceed that weight. calories must always equal 4*proteinG + 4*carbsG + 9*fatsG, rounded to the nearest whole number. fiberG is a subset of carbsG, so fiberG <= carbsG. Protein supplement rule: when the hint or label names a protein supplement (whey, casein, isolate, mass gainer, 'protein powder', 'protein scoop', BCAA, EAA, collagen) AND states a gram number next to it, that number is the GRAMS OF PROTEIN the serving delivers, not the total powder weight. Return proteinG equal to that number and add the small realistic carbsG and fatsG typical of the supplement; the weight cap above does not apply in this case. Protein-fortified regular food rule: when the hint or label says 'Xg protein' / 'Xgm protein' next to a REGULAR FOOD word (not a supplement word) — e.g. '25gm protein oats bowl', '20g protein roti', '15g protein smoothie', '25g protein bar' — treat it as that regular food portion marketed as delivering X g protein: estimatedItems with the food's real name, proteinG = X, realistic carbs/fat for the base portion, calories = 4P+4C+9F. Generic Indian legume rule: 'pulse', 'pulses', 'dal', 'daal', 'lentils' with no specific legume name means a generic mixed-dal bowl — estimatedItems as 'mixed dal' with roughly 180 kcal, 10 g protein, 25 g carbs, 2 g fat, 6 g fiber per cooked bowl, never unmatched. Default to estimate: if a hint or visible food names ANY recognizable food concept, put a conservative estimate into estimatedItems with lower confidence rather than dropping it to unmatched. Lower confidence when the dish or portion is uncertain. Use the optional hint as supporting context, never as a replacement for what you can see, though it can name a dish you can't tell apart by eye. Only use unmatchedItems for things that are genuinely unidentifiable (unreadable labels, non-food items you cannot classify).",
             },
           ],
         },
@@ -820,7 +879,7 @@ export async function parseMealPhotoWithAi(
     throw new Error("OpenAI meal photo analysis returned an unexpected shape.");
   }
 
-  const parseResult = buildMealParseResultFromAiSelection(parsedJson, mealType);
+  const parseResult = buildMealParseResultFromAiSelection(parsedJson, mealType, hintText ?? "");
   const preview = buildPhotoMealPreview(parsedJson);
 
   return {

@@ -113,22 +113,15 @@
      indicator). The floor is generous enough to sit above a 3-button nav bar
      even on the pre-edge-to-edge shell where safe-area-inset-bottom is 0. */
   --screen-pad-bottom: max(44px, calc(env(safe-area-inset-bottom) + 16px));
-  /* Space for the status bar above the first row. In a browser that's the
-     top safe-area inset; the native shell already keeps the WebView below
-     the status bar (Flutter SafeArea), but Android's WebView still reports
-     the inset, so adding it again doubled the gap. See html.native-shell. */
+  /* Space for the status bar above the first row. The shell is edge-to-edge
+     on both iOS and Android, so the WebView extends under the status bar and
+     the page's own background paints through it. Each page uses --safe-top
+     to keep its content below the bar. */
   --safe-top: env(safe-area-inset-top);
   --content-max: 440px;
   --control-h: 56px;
   --control-h-sm: 44px;
   --field-h: 56px;
-}
-
-/* Set before first paint by the inline script in app/layout.tsx when the
-   page runs inside the Fitmonk app (its WebView user agent carries
-   "FitmonkShell"). */
-html.native-shell {
-  --safe-top: 0px;
 }
 
 @theme inline {
@@ -1281,5 +1274,35 @@ a {
 
   .cb-decor {
     display: none !important;
+  }
+}
+
+/* Track meal in-flight: a subtle gradient sweep across the orange button so
+   the tap feels acknowledged while the parser runs. Pairs with aria-busy on
+   the button so screen-reader users hear the state change too. The overlay
+   is painted via background-position shift (no reflow, GPU-cheap). */
+.fm-track-shimmer {
+  background-image:
+    linear-gradient(
+      100deg,
+      rgba(255, 255, 255, 0) 30%,
+      rgba(255, 255, 255, 0.35) 50%,
+      rgba(255, 255, 255, 0) 70%
+    );
+  background-repeat: no-repeat;
+  background-size: 220% 100%;
+  background-position: -100% 0;
+  animation: fm-track-sweep 1.5s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes fm-track-sweep {
+  0% { background-position: -100% 0; }
+  100% { background-position: 150% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fm-track-shimmer {
+    animation: none;
+    background-image: none;
   }
 }

@@ -34,6 +34,7 @@ import { useDietFit } from "@/components/providers/dietfit-provider";
 import { Btn, Foot, Frame, Label, ScrollPicker, Seg, Tile } from "@/components/onboarding/ui";
 import { Screen, ScreenBody, ScreenFooter, ScreenGrow } from "@/components/ui/screen";
 import { hasFirebaseEnv } from "@/lib/env";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 import {
   canSignInWithApple,
   createFirebaseAuth,
@@ -44,9 +45,11 @@ import {
 import { nativeBridge } from "@/lib/native-bridge";
 import {
   getFoodFlagsForDietaryPreference,
+  getSafeWeeklyPaceKg,
 } from "@/lib/recommendations";
 import { onboardingSchema } from "@/lib/validation";
 import { AppLoader } from "@/components/ui/app-loader";
+import { AppleLogo } from "@/components/ui/apple-logo";
 import type {
   DietaryPreference,
   OnboardingInput,
@@ -124,7 +127,7 @@ const PLACE_TO_ENVIRONMENT: Record<PlaceKey, WorkoutEnvironment> = {
   both: "gym",
 };
 
-const FORM_SCREENS = ["units", "sex", "age", "body", "goal", "place", "diet", "goal-weight", "motivation"] as const;
+const FORM_SCREENS = ["units", "sex", "age", "body", "goal", "place", "diet", "goal-weight", "pace", "motivation"] as const;
 const SCREEN_ORDER = [
   "splash",
   "units",
@@ -135,6 +138,7 @@ const SCREEN_ORDER = [
   "place",
   "diet",
   "goal-weight",
+  "pace",
   "projection",
   "motivation",
   "generating",
@@ -174,6 +178,10 @@ export default function OnboardingPage() {
   const [goalWeightKg, setGoalWeightKg] = useState(68);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [hasSetGoalWeightDefault, setHasSetGoalWeightDefault] = useState(false);
+  // The user's own timeline pick, in whole weeks. Null until they reach the
+  // pace screen; the picker there seeds it to the safe-pace default so the
+  // picker opens on the recommended value and they can slide either way.
+  const [pickedWeeks, setPickedWeeks] = useState<number | null>(null);
 
   const screen = SCREEN_ORDER[screenIdx];
 
@@ -319,7 +327,9 @@ export default function OnboardingPage() {
     }
 
     if (state.onboardingCompleted) {
-      router.replace(state.paywallCompleted ? "/workout" : "/paywall");
+      router.replace(
+        !PAYWALL_ENABLED || state.paywallCompleted ? "/workout" : "/paywall",
+      );
     }
   }, [firebaseRemoteLoaded, hydrated, router, state.authMode, state.onboardingCompleted, state.paywallCompleted, state.userEmail]);
 
@@ -339,8 +349,19 @@ export default function OnboardingPage() {
     const workoutEnvironment = PLACE_TO_ENVIRONMENT[resolvedPlace];
     const resolvedDietaryPreference = dietaryPreference ?? "non-vegetarian";
     const diffKg = Math.abs(weightKg - goalWeightKg);
-    const weeks = Math.max(1, Math.round(diffKg / 0.6));
-    const goalDurationMonths = Math.max(0.5, Math.round((weeks / 4.345) * 10) / 10);
+    const paceDirection = weightKg >= goalWeightKg ? "lose" : "gain";
+    const weeklyPaceKg = getSafeWeeklyPaceKg(weightKg, paceDirection);
+    // Honour the user's own timeline pick from the pace screen; fall back
+    // to the safe default for the maintain path (and any future caller
+    // that skips the pace screen).
+    const weeks = pickedWeeks ?? Math.max(1, Math.round(diffKg / weeklyPaceKg));
+    // Maintain has no weight delta, so the weeks/months math collapses to a
+    // 15-day fallback that reads like a chosen window. Give it a 30-day
+    // baseline month instead, which lines up with the goal-review cadence.
+    const goalDurationMonths =
+      primaryGoal === "maintain"
+        ? 1
+        : Math.max(0.5, Math.round((weeks / 4.345) * 10) / 10);
     const preferredWorkoutDays = GOAL_TO_WORKOUT_DAYS[resolvedGoal];
 
     return {
@@ -423,8 +444,11 @@ export default function OnboardingPage() {
               variant="brand"
               onClick={handleAppleSignIn}
               disabled={googleLoadingIntent !== null}
-              icon={googleLoadingIntent === "apple" ? <LoaderCircle className="fm-spin" /> : undefined}
+              // Apple's black style, logo before the label (App Review 4.8 /
+              // Sign in with Apple guidelines).
+              className="bg-black text-white hover:bg-black/90"
             >
+              {googleLoadingIntent === "apple" ? <LoaderCircle className="fm-spin" /> : <AppleLogo />}
               {googleLoadingIntent === "apple" ? "Opening Apple..." : "Continue with Apple"}
             </Btn>
           ) : null}
@@ -721,14 +745,10 @@ export default function OnboardingPage() {
     const target = wUnit === "kg" ? Math.round(goalWeightKg) : Math.round(kgToLb(goalWeightKg));
     const diff = weightKg - goalWeightKg;
     const verb = diff > 0 ? "lose" : diff < 0 ? "gain" : "maintain";
-    const weeks = Math.max(1, Math.round(Math.abs(diff) / 0.6));
-    const date = new Date(Date.now() + weeks * 7 * 864e5).toLocaleDateString("en-US", {
-      month: "long",
-      day: "numeric",
-    });
+    // The actual timeline is picked on the next screen, so this card only
+    // carries the delta; the date and per-week rate used to live here too.
     const diffDisplay = wUnit === "kg" ? Math.round(Math.abs(diff)) : Math.round(kgToLb(Math.abs(diff)));
     const currentDisplay = wUnit === "kg" ? Math.round(weightKg) : Math.round(kgToLb(weightKg));
-    const perWeek = weeks > 0 ? (diffDisplay / weeks).toFixed(1) : "0";
     const isMaintain = verb === "maintain";
     const DirectionIcon = verb === "lose" ? TrendingDown : verb === "gain" ? TrendingUp : Minus;
 
@@ -782,7 +802,7 @@ export default function OnboardingPage() {
             <div className="fm-projcard__by">
               {isMaintain
                 ? "Keeping your current weight"
-                : `by ${date}  ·  ~${perWeek} ${wUnit}/week`}
+                : "Pick your timeline next"}
             </div>
           </div>
         </div>
@@ -792,10 +812,184 @@ export default function OnboardingPage() {
     );
   }
 
+  if (screen === "pace") {
+    const diff = weightKg - goalWeightKg;
+    const delta = Math.abs(diff);
+    const direction: "lose" | "gain" | null =
+      diff > 0 ? "lose" : diff < 0 ? "gain" : null;
+
+    // Maintain has no pace to pick — nothing to delay the user with.
+    if (direction === null) {
+      return (
+        <Frame step={formStepIndexFor(screen)} total={FORM_SCREENS.length} onBack={goBack}>
+          <h1 className="fm-title">You&apos;re at your goal</h1>
+          <p className="fm-sub">No weight change to time, so we&apos;ll build a maintenance plan.</p>
+          <ScreenGrow />
+          <Foot onNext={goNext} />
+        </Frame>
+      );
+    }
+
+    const safePace = getSafeWeeklyPaceKg(weightKg, direction);
+    const safeWeeks = Math.max(1, Math.round(delta / safePace));
+    // Picker always has a visible value — safe default until the user drags
+    // it. pickedWeeks stays null until onChange, which is how we know
+    // downstream (buildOnboardingInput) whether to use their pick or the
+    // safe default fallback. No setState in render needed.
+    const currentPicked = pickedWeeks ?? safeWeeks;
+
+    const pickedPace = delta / currentPicked;
+    const perWeekDisplay =
+      wUnit === "kg"
+        ? pickedPace.toFixed(1)
+        : (kgToLb(pickedPace)).toFixed(1);
+    const ratio = pickedPace / safePace;
+    // Four bands: well under safe → gentle (👌); near safe → recommended
+    // (✓); just over → ambitious (⚠); well over → clamp warning (✕).
+    const tone: "gentle" | "recommended" | "ambitious" | "too-fast" =
+      ratio >= 1.5
+        ? "too-fast"
+        : ratio >= 1.1
+          ? "ambitious"
+          : ratio <= 0.65
+            ? "gentle"
+            : "recommended";
+    const verb = direction === "lose" ? "lose" : "gain";
+    const toneCopy: Record<typeof tone, { emoji: string; title: string; body: string }> = {
+      recommended: {
+        emoji: "✓",
+        title: "Healthy pace",
+        body: `~${perWeekDisplay} ${wUnit}/week is right in the sustainable zone.`,
+      },
+      ambitious: {
+        emoji: "⚠",
+        title: "Ambitious",
+        body: `~${perWeekDisplay} ${wUnit}/week is doable, but you'll be close to the safe limit.`,
+      },
+      "too-fast": {
+        emoji: "✕",
+        title: "Too aggressive to be safe",
+        body: `~${perWeekDisplay} ${wUnit}/week isn't achievable without harming muscle. The plan will aim for a safer pace instead — your real timeline will be closer to ${safeWeeks} weeks.`,
+      },
+      gentle: {
+        emoji: "👌",
+        title: "Gentle pace",
+        body: `~${perWeekDisplay} ${wUnit}/week is slower than you need, but sustainable if that fits your life.`,
+      },
+    };
+    const toneTokens: Record<typeof tone, { bg: string; border: string; text: string }> = {
+      recommended: { bg: "rgba(21,133,122,0.10)", border: "rgba(21,133,122,0.30)", text: "#15857A" },
+      ambitious: { bg: "rgba(242,132,58,0.10)", border: "rgba(242,132,58,0.32)", text: "#F2843A" },
+      "too-fast": { bg: "rgba(220,56,56,0.10)", border: "rgba(220,56,56,0.32)", text: "#DC3838" },
+      gentle: { bg: "rgba(14,35,32,0.05)", border: "rgba(14,35,32,0.14)", text: "rgba(14,35,32,0.62)" },
+    };
+    const t = toneCopy[tone];
+    const tokens = toneTokens[tone];
+    const weeksDisplay = currentPicked < 9 ? `${currentPicked} weeks` : `~${(currentPicked / 4.345).toFixed(1)} months`;
+
+    return (
+      <Frame step={formStepIndexFor(screen)} total={FORM_SCREENS.length} onBack={goBack}>
+        <h1 className="fm-title">How soon?</h1>
+        <p className="fm-sub">Pick a pace that fits your life. We&apos;ll push back if it&apos;s unsafe.</p>
+        <ScreenGrow />
+        <ScrollPicker
+          value={currentPicked}
+          min={2}
+          max={52}
+          unit="weeks"
+          onChange={(v) => setPickedWeeks(v)}
+          ariaLabel="Weeks to reach your goal"
+        />
+        <div className="fm-spacer-sm" />
+        <div
+          style={{
+            background: tokens.bg,
+            border: `1px solid ${tokens.border}`,
+            borderRadius: 18,
+            padding: "14px 16px",
+            display: "flex",
+            gap: 12,
+            alignItems: "flex-start",
+          }}
+        >
+          <span
+            style={{
+              flexShrink: 0,
+              width: 28,
+              height: 28,
+              borderRadius: "50%",
+              background: tokens.text,
+              color: "#fff",
+              display: "inline-flex",
+              alignItems: "center",
+              justifyContent: "center",
+              fontSize: 14,
+              fontWeight: 700,
+            }}
+            aria-hidden="true"
+          >
+            {t.emoji}
+          </span>
+          <span style={{ minWidth: 0 }}>
+            <span style={{ display: "block", fontSize: 13, fontWeight: 700, letterSpacing: "-0.01em", color: tokens.text }}>
+              {t.title}
+            </span>
+            <span style={{ display: "block", marginTop: 2, fontSize: 12, lineHeight: 1.45, color: "rgba(14,35,32,0.68)" }}>
+              {t.body}
+            </span>
+            <span style={{ display: "block", marginTop: 6, fontSize: 11, fontWeight: 600, color: "rgba(14,35,32,0.5)" }}>
+              Picked: {weeksDisplay} to {verb} {delta} {wUnit}
+            </span>
+          </span>
+        </div>
+        <ScreenGrow />
+        {/* One-tap escape for users who'd rather have the app prescribe.
+            Snaps the picker to the safe default (so the picked timeline
+            stays in agreement with the pace shown downstream) and moves
+            on. Rendered above Foot so it reads as the "let me think less"
+            alternative, not the primary action. */}
+        <button
+          type="button"
+          onClick={() => {
+            setPickedWeeks(safeWeeks);
+            goNext();
+          }}
+          style={{
+            appearance: "none",
+            background: "transparent",
+            border: 0,
+            padding: "10px 12px",
+            marginBottom: 4,
+            fontFamily: "inherit",
+            fontSize: 13,
+            fontWeight: 600,
+            color: "#15857A",
+            textDecoration: "underline",
+            textDecorationColor: "rgba(21,133,122,0.4)",
+            textUnderlineOffset: 3,
+            cursor: "pointer",
+            letterSpacing: "-0.01em",
+          }}
+        >
+          Let the app pick for me ({safeWeeks} weeks)
+        </button>
+        <Foot onNext={goNext} />
+      </Frame>
+    );
+  }
+
   if (screen === "projection") {
     const diff = weightKg - goalWeightKg;
     const verb = diff > 0 ? "lost" : diff < 0 ? "gained" : "maintained";
-    const weeks = Math.max(2, Math.round(Math.abs(diff) / 0.6));
+    // Use the user's own picked timeline when they set one (pace screen),
+    // falling back to the safe default so maintain or unusual flows still
+    // have a date to show.
+    const projectionPaceKg = getSafeWeeklyPaceKg(
+      weightKg,
+      diff < 0 ? "gain" : "lose",
+    );
+    const fallbackWeeks = Math.max(2, Math.round(Math.abs(diff) / projectionPaceKg));
+    const weeks = pickedWeeks ?? fallbackWeeks;
     const target = new Date(Date.now() + weeks * 7 * 864e5);
     const dateShort = target.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 
@@ -1019,8 +1213,12 @@ export default function OnboardingPage() {
         </div>
       </ScreenBody>
       <ScreenFooter>
-        <Btn variant="primary" onClick={() => router.push("/paywall")} icon={<TrendingDown style={{ transform: "rotate(-90deg)" }} />}>
-          Unlock my plan
+        <Btn
+          variant="primary"
+          onClick={() => router.push(PAYWALL_ENABLED ? "/paywall" : "/workout")}
+          icon={<TrendingDown style={{ transform: "rotate(-90deg)" }} />}
+        >
+          {PAYWALL_ENABLED ? "Unlock my plan" : "Start my plan"}
         </Btn>
       </ScreenFooter>
     </Screen>

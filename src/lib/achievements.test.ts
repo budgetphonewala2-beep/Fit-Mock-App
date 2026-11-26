@@ -3,7 +3,9 @@ import {
   ACHIEVEMENT_CATALOG,
   backfillSeenCelebrations,
   CELEBRATION_DAY_FULLY_LOGGED,
+  CELEBRATION_CHALLENGE_COMPLETED,
   CELEBRATION_FIRST_MEAL,
+  CELEBRATION_WORKOUT_SESSION,
   celebrationCopyFor,
   celebrationRequestFor,
   COMEBACK_MIN_PRIOR_ACTIVE_DAYS,
@@ -11,6 +13,7 @@ import {
   daysAwayBeforeToday,
   enqueueIntoRun,
   isComebackToday,
+  isWorkoutLoggedToday,
   pendingRepeatableCelebrations,
   mergeSeenCelebrations,
   pendingAchievementCelebrations,
@@ -722,6 +725,109 @@ describe("day fully logged", () => {
     expect(planned.map((request) => [request.code, request.tier])).toEqual([
       [scopedCelebrationCode("nutrition-day", "2026-08-12"), "takeover"],
       [code, "inline"],
+    ]);
+  });
+});
+
+describe("challenge completed", () => {
+  it("has a takeover presentation with a full-screen renderer", () => {
+    // Scoped by challenge id so finishing one challenge doesn't block the
+    // next, and the ledger expires the code per-challenge, not per-day.
+    const code = scopedCelebrationCode(CELEBRATION_CHALLENGE_COMPLETED, "protein-30");
+    expect(celebrationRequestFor(code).tier).toBe("takeover");
+  });
+
+  it("outranks the day-scoped wins when they land together", () => {
+    // A challenge-complete (priority 200) and a nutrition-day (40) on the
+    // same open: the rarer multi-week win takes the screen.
+    const challengeCode = scopedCelebrationCode(
+      CELEBRATION_CHALLENGE_COMPLETED,
+      "protein-30",
+    );
+    const nutritionCode = scopedCelebrationCode("nutrition-day", "2026-08-12");
+    const planned = planCelebrationRun([
+      celebrationRequestFor(nutritionCode),
+      celebrationRequestFor(challengeCode),
+    ]);
+    expect(planned.map((request) => [request.code, request.tier])).toEqual([
+      [challengeCode, "takeover"],
+      [nutritionCode, "inline"],
+    ]);
+  });
+});
+
+describe("workout logged today", () => {
+  const open = { atSessionOpen: false };
+  const code = scopedCelebrationCode(CELEBRATION_WORKOUT_SESSION, "2026-08-12");
+
+  it("fires on a fully finished session", () => {
+    const sessionDone = context({
+      workoutLogs: [workoutLog("2026-08-12", true)],
+    });
+
+    expect(isWorkoutLoggedToday(sessionDone)).toBe(true);
+    expect(pendingRepeatableCelebrations(sessionDone, [], open)).toContain(code);
+    expect(pendingRepeatableCelebrations(sessionDone, [code], open)).not.toContain(code);
+  });
+
+  it("does NOT fire on a partial session, regardless of environment", () => {
+    // The screen is the reward for finishing. Logging one weight on the
+    // first exercise is mid-session, not done -- the takeover stays
+    // holstered until completedSession flips true. Applies to both home
+    // (guided sequence) and gym (self-composed session).
+    const partial = context({
+      workoutLogs: [workoutLog("2026-08-12", false)],
+    });
+
+    expect(isWorkoutLoggedToday(partial)).toBe(false);
+    expect(pendingRepeatableCelebrations(partial, [], open)).not.toContain(code);
+  });
+
+  it("does not fire when today has no completed exercises", () => {
+    const empty = context({
+      workoutLogs: [
+        {
+          id: "w-empty",
+          sessionDate: "2026-08-12",
+          sessionId: "session-1",
+          exercisesCompleted: [],
+          completedSession: false,
+          effort: "steady",
+          notes: "",
+        },
+      ],
+    });
+
+    expect(isWorkoutLoggedToday(empty)).toBe(false);
+    expect(pendingRepeatableCelebrations(empty, [], open)).not.toContain(code);
+  });
+
+  it("does not fire when the only completed session is from a past day", () => {
+    const yesterdayOnly = context({
+      workoutLogs: [workoutLog("2026-08-11", true)],
+    });
+
+    expect(isWorkoutLoggedToday(yesterdayOnly)).toBe(false);
+    expect(pendingRepeatableCelebrations(yesterdayOnly, [], open)).not.toContain(code);
+  });
+
+  it("is a takeover with a screen, so it owns the moment", () => {
+    expect(celebrationRequestFor(code).tier).toBe("takeover");
+  });
+
+  it("beats a diet-day win when both land on the same open", () => {
+    // workout-session priority 50, day-fully-logged 30, nutrition-day 40.
+    // All three on today should give the takeover to workout-session.
+    const planned = planCelebrationRun([
+      celebrationRequestFor(scopedCelebrationCode(CELEBRATION_DAY_FULLY_LOGGED, "2026-08-12")),
+      celebrationRequestFor(code),
+      celebrationRequestFor(scopedCelebrationCode("nutrition-day", "2026-08-12")),
+    ]);
+
+    expect(planned.map((request) => [request.code, request.tier])).toEqual([
+      [code, "takeover"],
+      [scopedCelebrationCode("nutrition-day", "2026-08-12"), "inline"],
+      [scopedCelebrationCode(CELEBRATION_DAY_FULLY_LOGGED, "2026-08-12"), "inline"],
     ]);
   });
 });

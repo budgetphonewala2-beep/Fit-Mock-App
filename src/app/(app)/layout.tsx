@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
 import { AppLoader } from "@/components/ui/app-loader";
 import { useDietFit } from "@/components/providers/dietfit-provider";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 
 export default function InternalAppLayout({
   children,
@@ -37,7 +38,7 @@ export default function InternalAppLayout({
       return;
     }
 
-    if (!state.paywallCompleted) {
+    if (PAYWALL_ENABLED && !state.paywallCompleted) {
       router.replace("/paywall");
     }
   }, [
@@ -54,7 +55,7 @@ export default function InternalAppLayout({
 
   // Redirecting to onboarding or the paywall (after sign-out or account
   // deletion, say): keep the loader up instead of a blank page.
-  if (!state.onboardingCompleted || !state.paywallCompleted) {
+  if (!state.onboardingCompleted || (PAYWALL_ENABLED && !state.paywallCompleted)) {
     return <AppLoader />;
   }
 

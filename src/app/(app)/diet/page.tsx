@@ -12,6 +12,7 @@ import {
   Flame,
   Info,
   Leaf,
+  Loader2,
   Mic,
   Pencil,
   Plus,
@@ -24,6 +25,7 @@ import {
 import { addDays, format, parseISO } from "date-fns";
 import { useDietFit } from "@/components/providers/dietfit-provider";
 import { FirstMealLogged, formatStreakLabel } from "@/components/diet/first-meal-logged";
+import { MealInputSuggestions } from "@/components/diet/meal-input-suggestions";
 import { WaterTracker } from "@/components/ui/water-tracker";
 import { GlassBackdrop } from "@/components/glass/glass-backdrop";
 import { IconBadge } from "@/components/glass/icon-badge";
@@ -41,7 +43,8 @@ import {
 import { adaptDayPlan } from "@/lib/diet-day-adapter";
 import { getGoalCycle } from "@/lib/goal-cycle";
 import type { MealRecipeItem } from "@/lib/meal-plan-engine";
-import { clamp, cn, isProTier, startOfTodayIso } from "@/lib/utils";
+import { clamp, cn, isProTier, loggedOnLocalDate, startOfTodayIso } from "@/lib/utils";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 import { nativeBridge } from "@/lib/native-bridge";
 import { aiFetch, isAiConsentDeclined } from "@/lib/ai-consent";
 import { renderFirstMealShareCard } from "@/lib/share-cards";
@@ -848,7 +851,7 @@ export default function DietPage() {
   const targets = state.nutritionTargets;
   const dateOptions = Array.from({ length: 14 }, (_, i) => addDays(parseISO(todayIso), i - 13));
   const selectedNutrition = getNutritionForDate(state.mealLogs, selectedDate);
-  const selectedMeals = state.mealLogs.filter((m) => m.loggedAt.startsWith(selectedDate));
+  const selectedMeals = state.mealLogs.filter((m) => loggedOnLocalDate(m.loggedAt, selectedDate));
   const isToday = selectedDate === todayIso;
   const goalSummary = getGoalSummary(state.profile);
   const goalDetails = getGoalCalculationDetails(state.profile);
@@ -929,7 +932,7 @@ export default function DietPage() {
   const nutrientChips = nutrientGoals
     .filter((goal) => goal.label !== "Calories")
     .map((goal) => ({ ...goal, barClass: nutrientBarClassByLabel[goal.label] ?? "bg-primary" }));
-  const historicalRepeatMeals = state.mealLogs.filter((meal) => !meal.loggedAt.startsWith(todayIso));
+  const historicalRepeatMeals = state.mealLogs.filter((meal) => !loggedOnLocalDate(meal.loggedAt, todayIso));
   const repeatMealSource =
     historicalRepeatMeals.length > 0 ? historicalRepeatMeals : state.mealLogs;
   const repeatMeals = repeatMealSource.reduce<MealLog[]>((uniqueMeals, meal) => {
@@ -1369,10 +1372,16 @@ export default function DietPage() {
       if (!isAiConsentDeclined(error)) {
         console.error("Meal photo analysis failed.", error);
       }
+      // A native TypeError here is a fetch that never got a response
+      // (network dropout, Vercel function timeout before OpenAI replied).
+      // iOS renders that as the raw "Load failed", which tells the user
+      // nothing -- swap it for something they can act on.
       setPhotoMealError(
-        error instanceof Error
-          ? error.message
-          : "We couldn't understand that meal photo yet.",
+        error instanceof TypeError
+          ? "Couldn't reach the server. The photo took too long or the connection dropped. Please try again."
+          : error instanceof Error
+            ? error.message
+            : "We couldn't understand that meal photo yet.",
       );
     } finally {
       setIsPhotoAnalyzing(false);
@@ -1678,6 +1687,10 @@ export default function DietPage() {
                 {view === "plan" ? "Diet plan" : "Nutrition"}
               </h1>
             </div>
+            {/* Diet plan is a Pro feature. Paywall-off: starter users have
+                no way to unlock it, so hide the entry point entirely rather
+                than show a button that goes nowhere. */}
+            {view === "plan" || isPro || PAYWALL_ENABLED ? (
             <button
               type="button"
               aria-label={view === "plan" ? "Back to tracking" : "See diet plan"}
@@ -1690,7 +1703,9 @@ export default function DietPage() {
                   return;
                 }
                 if (!isPro) {
-                  router.push("/paywall?upgrade=1&feature=diet-plan&return=/diet");
+                  if (PAYWALL_ENABLED) {
+                    router.push("/paywall?upgrade=1&feature=diet-plan&return=/diet");
+                  }
                   return;
                 }
                 setView("plan");
@@ -1714,6 +1729,7 @@ export default function DietPage() {
                 {view === "plan" ? "Close" : "Plan"}
               </span>
             </button>
+            ) : null}
           </div>
 
 
@@ -1775,6 +1791,34 @@ export default function DietPage() {
                   </div>
                 ) : null}
               </div>
+
+              {/* Honest pace callout: the user's chosen timeline needs a
+                  deficit/surplus beyond our safe-rate band, so the pace
+                  they picked isn't the pace we'll deliver. Surfacing both
+                  numbers is less demoralising than letting them discover
+                  the gap by missing their date. */}
+              {goalDetails.wasPaceClamped &&
+              goalDetails.realisticPaceKgPerWeek !== null &&
+              goalDetails.realisticWeeksToGoal !== null &&
+              !timelinePosition.isComplete ? (
+                <button
+                  type="button"
+                  onClick={() => setGoalInfoOpen(true)}
+                  className="glass mt-3 flex w-full items-start gap-3 rounded-card px-4 py-3 text-left transition active:scale-[0.99]"
+                >
+                  <IconBadge className="h-8 w-8 shrink-0">
+                    <Info className="h-4 w-4" />
+                  </IconBadge>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium tracking-[-0.01em] text-foreground">
+                      Safer pace: ~{goalDetails.realisticPaceKgPerWeek} kg/week
+                    </span>
+                    <span className="mt-0.5 block text-[11.5px] leading-[1.4] text-foreground/58">
+                      You picked ~{goalDetails.paceKgPerWeek} kg/week, but we cap the weekly change to protect muscle. On this plan you&apos;ll reach your goal in ~{goalDetails.realisticWeeksToGoal} {goalDetails.realisticWeeksToGoal === 1 ? "week" : "weeks"}.
+                    </span>
+                  </span>
+                </button>
+              ) : null}
 
               <div className="mt-6">
                 <h2 className="px-1 text-[17px] font-medium tracking-[-0.01em] text-foreground">
@@ -1984,6 +2028,21 @@ export default function DietPage() {
                 </div>
               )}
 
+              {(() => {
+                // Composite loading flag: the text / voice path uses
+                // `isVoiceAnalyzing`, the camera path uses `isPhotoAnalyzing`.
+                // The Track meal button + textarea + chip row all treat both
+                // as "something is in flight", so a tap can't double-submit
+                // and the input can't change under the parser's feet.
+                const isTrackingMeal = isPhotoAnalyzing || isVoiceAnalyzing;
+                const trackLabel = capturedPhoto
+                  ? isPhotoAnalyzing
+                    ? "Analyzing…"
+                    : "Analyze meal photo"
+                  : isVoiceAnalyzing
+                    ? "Tracking…"
+                    : "Track meal";
+                return (
               <form className={capturedPhoto ? "mt-3" : ""} onSubmit={handleSubmit}>
                 {capturedPhoto ? (
                   <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-[0.2em] text-foreground/48">
@@ -1993,7 +2052,7 @@ export default function DietPage() {
                 <div className="flex items-start gap-2.5 rounded-tile glass-inset px-3.5 py-3 transition focus-within:border-brand/45">
                   <Leaf className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <textarea
-                    className="min-h-[24px] w-full resize-none bg-transparent text-[14px] leading-5 text-foreground/80 outline-none placeholder:text-foreground/35"
+                    className="min-h-[24px] w-full resize-none bg-transparent text-[14px] leading-5 text-foreground/80 outline-none placeholder:text-foreground/35 disabled:opacity-70"
                     rows={1}
                     placeholder={
                       capturedPhoto
@@ -2002,46 +2061,33 @@ export default function DietPage() {
                     }
                     value={rawMeal}
                     onChange={(e) => setRawMeal(e.target.value)}
+                    disabled={isTrackingMeal}
                   />
                 </div>
+                {isTrackingMeal ? null : (
+                  <MealInputSuggestions rawText={rawMeal} onApply={setRawMeal} />
+                )}
                 <div className="mt-3 flex items-center gap-2">
                   <button
                     type="submit"
                     className={cn(
                       "flex h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-3 text-[14px] font-semibold text-white shadow-[0_12px_24px_rgba(242,132,58,0.32)] transition active:scale-[0.98]",
-                      isPhotoAnalyzing ? "opacity-70" : "",
+                      // Shimmer sweep uses a wider background so it can
+                      // animate the position; see .fm-track-shimmer in
+                      // globals.css for the keyframes.
+                      isTrackingMeal ? "opacity-85 fm-track-shimmer cursor-wait" : "",
                     )}
-                    disabled={isPhotoAnalyzing || isVoiceAnalyzing}
+                    disabled={isTrackingMeal}
+                    aria-busy={isTrackingMeal}
                   >
-                    {capturedPhoto ? (
+                    {isTrackingMeal ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : capturedPhoto ? (
                       <TrendingUp className="h-4 w-4" />
                     ) : (
                       <Plus className="h-4 w-4" />
                     )}
-                    {capturedPhoto
-                      ? isPhotoAnalyzing
-                        ? "Analyzing..."
-                        : "Analyze meal photo"
-                      : "Track meal"}
-                  </button>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition active:scale-[0.97]",
-                      isListening
-                        ? "border-accent bg-accent text-white animate-pulse"
-                        : isVoiceAnalyzing
-                          ? "border-transparent bg-accent text-white opacity-70"
-                          : "border-transparent bg-accent text-white shadow-[0_10px_20px_rgba(242,132,58,0.28)] hover:brightness-[1.03]",
-                    )}
-                    onClick={handleVoice}
-                    disabled={isVoiceAnalyzing}
-                  >
-                    {isVoiceAnalyzing ? (
-                      <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
-                    ) : (
-                      <Mic className="h-4 w-4" />
-                    )}
+                    {trackLabel}
                   </button>
                   <button
                     type="button"
@@ -2059,30 +2105,7 @@ export default function DietPage() {
                     onChange={handleFileChange}
                   />
                 </div>
-                {voiceError ? (
-                  voiceError.onFix ? (
-                    <button
-                      type="button"
-                      onClick={voiceError.onFix}
-                      className="mt-2 block text-left text-[11px] font-medium leading-4 text-accent underline underline-offset-2"
-                    >
-                      {voiceError.text}
-                    </button>
-                  ) : (
-                    <p className="mt-2 text-[11px] font-medium leading-4 text-accent">
-                      {voiceError.text}
-                    </p>
-                  )
-                ) : isListening ? (
-                  <p className="mt-2 text-[11px] leading-4 text-foreground/45">
-                    Listening... tap the mic again to stop.
-                  </p>
-                ) : isVoiceAnalyzing ? (
-                  <p className="mt-2 flex items-center gap-1.5 text-[11px] leading-4 text-foreground/45">
-                    <span className="h-3 w-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground/50" />
-                    Working out the ingredients...
-                  </p>
-                ) : capturedPhoto && !photoMealError ? (
+                {capturedPhoto && !photoMealError ? (
                   <p className="mt-2 text-[11px] leading-4 text-foreground/45">
                     If the plate is busy, add a hint above to help detection. Otherwise tap Analyze.
                   </p>
@@ -2108,6 +2131,8 @@ export default function DietPage() {
                   </p>
                 ) : null}
               </form>
+                );
+              })()}
             </div>
           )}
 
@@ -2226,7 +2251,7 @@ export default function DietPage() {
                   {dateOptions.map((date) => {
                     const iso = format(date, "yyyy-MM-dd");
                     const isSelected = iso === selectedDate;
-                    const hasMeals = state.mealLogs.some((m) => m.loggedAt.startsWith(iso));
+                    const hasMeals = state.mealLogs.some((m) => loggedOnLocalDate(m.loggedAt, iso));
                     return (
                       <button
                         key={iso}
@@ -2338,7 +2363,23 @@ export default function DietPage() {
               Protein is set first to protect muscle. Fats are kept at a healthy baseline, and carbs fill whatever calories remain.
             </p>
 
-            {goalDetails.paceKgPerWeek !== null && goalDetails.durationMonths !== null ? (
+            {goalDetails.wasPaceClamped &&
+            goalDetails.realisticPaceKgPerWeek !== null &&
+            goalDetails.realisticWeeksToGoal !== null ? (
+              // Clamped goal: the timeline the user picked needs a bigger
+              // deficit/surplus than the safe-rate band allows, so the
+              // pace they signed up for isn't what they'll actually see.
+              // Show both numbers honestly rather than claiming the raw
+              // pace from their input.
+              <>
+                <p className="mt-3 text-[12px] leading-5 text-foreground/70">
+                  You picked ~{goalDetails.paceKgPerWeek} kg/week, but we cap weekly change at a safe rate ({goalDetails.calorieAdjustmentPercent < 0 ? "up to 25% deficit" : "up to 15% surplus"}) to protect muscle and keep progress sustainable.
+                </p>
+                <p className="mt-2 text-[12px] leading-5 text-foreground/70">
+                  At this calorie target, your real pace is ~{goalDetails.realisticPaceKgPerWeek} kg/week, so you&apos;ll reach your goal in ~{goalDetails.realisticWeeksToGoal} {goalDetails.realisticWeeksToGoal === 1 ? "week" : "weeks"}.
+                </p>
+              </>
+            ) : goalDetails.paceKgPerWeek !== null && goalDetails.durationMonths !== null ? (
               <p className="mt-3 text-[12px] leading-5 text-foreground/70">
                 At your current pace of ~{goalDetails.paceKgPerWeek} kg/week, you&apos;re on track to hit your goal in {goalDetails.durationMonths < 1 ? `${Math.round(goalDetails.durationMonths * 4.33)} weeks` : `${Math.round(goalDetails.durationMonths)} ${Math.round(goalDetails.durationMonths) === 1 ? "month" : "months"}`}.
               </p>
@@ -2626,7 +2667,10 @@ export default function DietPage() {
                 type="button"
                 className="flex h-11 items-center justify-center rounded-full bg-primary-strong text-[13.5px] font-semibold text-white shadow-[0_10px_22px_rgba(12,39,35,0.22)] transition active:scale-[0.97] disabled:opacity-50"
                 onClick={confirmPhotoMealDraft}
-                disabled={!photoMealDraft.previewText.trim()}
+                disabled={
+                  !photoMealDraft.previewText.trim() ||
+                  (!isPhotoMealEditing && photoMealDraft.parsedItems.length === 0)
+                }
               >
                 Add meal
               </button>

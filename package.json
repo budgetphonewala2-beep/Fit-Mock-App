@@ -8,7 +8,7 @@
     "videos:build": "node --env-file=.env.local scripts/generate-exercise-video-map.mts",
     "landing:screenshots": "tsx scripts/capture-landing-screenshots.mts",
     "dev": "next dev -p 4000",
-    "build": "next build",
+    "build": "next build --webpack",
     "start": "next start -p 4000",
     "lint": "eslint",
     "test": "vitest run"

@@ -3,6 +3,13 @@ import { hasOpenAiMealEnv } from "@/lib/env";
 import { parseMealPhotoWithAi } from "@/lib/meal-ai";
 import { mealPhotoRequestSchema } from "@/lib/validation";
 
+// OpenAI vision calls for busy / layered plates (chaat, thali, salads with
+// multiple toppings) regularly take 10-20 s. Vercel's default function limit
+// is 10 s on Hobby / 15 s on Pro, which caused the function to die mid-call
+// and the WebView to surface iOS's raw "Load failed" fetch error. 60 s
+// leaves comfortable headroom while staying well under Vercel's 300 s cap.
+export const maxDuration = 60;
+
 export async function POST(request: Request) {
   const body = await request.json();
   const result = mealPhotoRequestSchema.safeParse(body);

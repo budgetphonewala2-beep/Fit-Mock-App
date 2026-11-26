@@ -15,8 +15,9 @@ import type { EntitlementsPayload } from "@/lib/native-bridge";
  *   fitmonk_elite_quarterly    fitmonk_elite_yearly
  *   Each one is linked to an App Store auto-renewable subscription and a Play
  *   subscription + base plan (e.g. Play product `fitmonk_pro`, base plans
- *   `quarterly` / `yearly`). The yearly ones carry the 7-day free trial as an
- *   introductory offer (App Store) / free-trial offer (Play).
+ *   `quarterly` / `yearly`). Starter and Pro base plans carry a 7-day free
+ *   trial as an introductory offer (App Store) / free-trial offer (Play);
+ *   Elite does not, because the plan includes a real monthly trainer call.
  *
  * Entitlements: `starter`, `pro`, `elite`, each granted by both durations of
  * its tier. Higher tiers should also grant the lower entitlements, but the

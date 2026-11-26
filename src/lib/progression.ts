@@ -1,5 +1,5 @@
 import { addDays, format, parseISO } from "date-fns";
-import { clamp, startOfTodayIso } from "@/lib/utils";
+import { clamp, localDateForLoggedAt, startOfTodayIso } from "@/lib/utils";
 import type {
   DietFitState,
   MealLog,
@@ -123,7 +123,7 @@ export function calculateWeeklyMealQuality(
   const dailyTotals = new Map<string, { calories: number; proteinG: number }>();
 
   mealLogs.forEach((log) => {
-    const dateIso = log.loggedAt.slice(0, 10);
+    const dateIso = localDateForLoggedAt(log.loggedAt);
 
     if (!isInWeek(dateIso, weekStartIso)) {
       return;
@@ -446,7 +446,7 @@ export function runWeeklyProgressionCheck(
   const appStartedAt = state.profile.appStartedAt ?? todayIso;
   const hasWeekData =
     state.workoutLogs.some((log) => isInWeek(log.sessionDate, previousWeekStart)) ||
-    state.mealLogs.some((log) => isInWeek(log.loggedAt.slice(0, 10), previousWeekStart));
+    state.mealLogs.some((log) => isInWeek(localDateForLoggedAt(log.loggedAt), previousWeekStart));
 
   if (getWeekStartIso(appStartedAt) >= currentWeekStart || !hasWeekData) {
     return {

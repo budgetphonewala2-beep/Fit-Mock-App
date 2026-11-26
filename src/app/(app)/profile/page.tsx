@@ -46,6 +46,7 @@ import { getAiConsent, setAiConsent, subscribeAiConsent } from "@/lib/ai-consent
 import { getCycleTargetWeightKg, getGoalCycle } from "@/lib/goal-cycle";
 import { cn, startOfTodayIso } from "@/lib/utils";
 import { formatInr, priceFor } from "@/lib/pricing";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 import {
   ELITE_UPCOMING_FEATURES,
   buildEliteMailtoUrl,
@@ -365,14 +366,14 @@ export default function ProfilePage() {
         <button
           type="button"
           onClick={() => {
-            if (tierDetails.nextTier) {
+            if (PAYWALL_ENABLED && tierDetails.nextTier) {
               router.push("/paywall?upgrade=1");
             }
           }}
-          disabled={!tierDetails.nextTier}
+          disabled={!PAYWALL_ENABLED || !tierDetails.nextTier}
           className={cn(
             "glass mt-3 flex w-full items-center gap-3 rounded-[22px] px-3.5 py-3 text-left transition",
-            tierDetails.nextTier ? "active:scale-[0.99]" : "cursor-default",
+            PAYWALL_ENABLED && tierDetails.nextTier ? "active:scale-[0.99]" : "cursor-default",
           )}
         >
           <IconBadge
@@ -398,102 +399,58 @@ export default function ProfilePage() {
             <p className="mt-0.5 text-[15px] font-medium text-foreground">{tierDetails.name}</p>
             <p className="mt-0.5 truncate text-[11px] text-foreground/55">{tierDetails.blurb}</p>
           </div>
-          {tierDetails.nextLabel ? (
+          {PAYWALL_ENABLED && tierDetails.nextLabel ? (
             <div className="flex shrink-0 items-center gap-1 rounded-full bg-accent px-3 py-1.5 text-[11px] font-semibold text-white shadow-[0_6px_14px_rgba(242,132,58,0.28)]">
               {tierDetails.nextLabel}
               <ChevronRight className="h-3 w-3" />
             </div>
-          ) : (
+          ) : PAYWALL_ENABLED ? (
             <span className="glass-inset shrink-0 rounded-full px-3 py-1 text-[11px] font-semibold text-accent">
               Top plan
             </span>
-          )}
+          ) : null}
         </button>
 
-        {/* ── Elite perks ── */}
+        {/* ── Elite support ── */}
+        {/* Priority Support leads the Elite perks (actionable, chat / email);
+            Elite early access is rendered later, after "Your profile", as a
+            quieter "what's coming" shelf. */}
         {tier === "elite" ? (
-          <>
-            <div className="glass mt-3 rounded-hero px-3.5 py-3.5">
-              <div className="flex items-center gap-2">
-                <IconBadge className="h-8 w-8 border-accent/40 text-accent">
-                  <Sparkle className="h-4 w-4" />
-                </IconBadge>
-                <div className="min-w-0">
-                  <p className="text-[11px] uppercase tracking-wide text-accent/80">
-                    Elite early access
-                  </p>
-                  <p className="text-[15px] font-medium text-foreground">
-                    Coming soon
-                  </p>
-                </div>
-              </div>
-              {ELITE_UPCOMING_FEATURES.length > 0 ? (
-                <ul className="mt-3 flex flex-col gap-2">
-                  {ELITE_UPCOMING_FEATURES.map((feature) => (
-                    <li
-                      key={feature.id}
-                      className="glass-inset rounded-chip px-3 py-2.5"
-                    >
-                      <div className="flex items-start justify-between gap-2">
-                        <p className="text-[13.5px] font-medium leading-snug text-foreground">
-                          {feature.title}
-                        </p>
-                        {feature.eta ? (
-                          <span className="shrink-0 rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
-                            {feature.eta}
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 text-[12px] leading-snug text-foreground/55">
-                        {feature.blurb}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-3 text-[12.5px] leading-snug text-foreground/55">
-                  You are all caught up. New features land here before anyone
-                  else sees them.
+          <div className="glass mt-3 rounded-hero px-3.5 py-3.5">
+            <div className="flex items-center gap-2">
+              <IconBadge className="h-8 w-8 border-accent/40 text-accent">
+                <Headphones className="h-4 w-4" />
+              </IconBadge>
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wide text-accent/80">
+                  Priority support
                 </p>
-              )}
-            </div>
-
-            <div className="glass mt-3 rounded-hero px-3.5 py-3.5">
-              <div className="flex items-center gap-2">
-                <IconBadge className="h-8 w-8 border-accent/40 text-accent">
-                  <Headphones className="h-4 w-4" />
-                </IconBadge>
-                <div className="min-w-0">
-                  <p className="text-[11px] uppercase tracking-wide text-accent/80">
-                    Priority support
-                  </p>
-                  <p className="text-[15px] font-medium text-foreground">
-                    We reply to Elite first
-                  </p>
-                </div>
+                <p className="text-[15px] font-medium text-foreground">
+                  We reply to Elite first
+                </p>
               </div>
-              <a
-                href={buildEliteWhatsAppUrl(state.userEmail)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-3 flex items-center justify-between gap-3 rounded-full bg-primary-strong px-4 py-3 text-left shadow-[0_10px_22px_rgba(12,39,35,0.22)] transition active:scale-[0.98]"
-              >
-                <span className="flex items-center gap-2 text-white">
-                  <MessageCircle className="h-4 w-4" />
-                  <span className="text-[13.5px] font-semibold">
-                    Chat on WhatsApp
-                  </span>
-                </span>
-                <ChevronRight className="h-4 w-4 text-white opacity-70" />
-              </a>
-              <a
-                href={buildEliteMailtoUrl(state.userEmail)}
-                className="mt-2 block text-center text-[12px] font-medium text-foreground/55 underline-offset-2 hover:underline"
-              >
-                or email contact@fitmonk.online
-              </a>
             </div>
-          </>
+            <a
+              href={buildEliteWhatsAppUrl(state.userEmail)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mt-3 flex items-center justify-between gap-3 rounded-full bg-primary-strong px-4 py-3 text-left shadow-[0_10px_22px_rgba(12,39,35,0.22)] transition active:scale-[0.98]"
+            >
+              <span className="flex items-center gap-2 text-white">
+                <MessageCircle className="h-4 w-4" />
+                <span className="text-[13.5px] font-semibold">
+                  Chat on WhatsApp
+                </span>
+              </span>
+              <ChevronRight className="h-4 w-4 text-white opacity-70" />
+            </a>
+            <a
+              href={buildEliteMailtoUrl(state.userEmail)}
+              className="mt-2 block text-center text-[12px] font-medium text-foreground/55 underline-offset-2 hover:underline"
+            >
+              or email contact@fitmonk.online
+            </a>
+          </div>
         ) : (
           <div className="glass mt-3 rounded-hero px-3.5 py-3.5">
             <div className="flex items-center gap-2">
@@ -687,6 +644,56 @@ export default function ProfilePage() {
           )}
         </div>
 
+        {/* ── Elite early access (moved below "Your profile" so the
+             perk sits as a quieter "what's coming" shelf, not above
+             the actionable profile edit). ── */}
+        {tier === "elite" ? (
+          <div className="glass mt-3 rounded-hero px-3.5 py-3.5">
+            <div className="flex items-center gap-2">
+              <IconBadge className="h-8 w-8 border-accent/40 text-accent">
+                <Sparkle className="h-4 w-4" />
+              </IconBadge>
+              <div className="min-w-0">
+                <p className="text-[11px] uppercase tracking-wide text-accent/80">
+                  Elite early access
+                </p>
+                <p className="text-[15px] font-medium text-foreground">
+                  Coming soon
+                </p>
+              </div>
+            </div>
+            {ELITE_UPCOMING_FEATURES.length > 0 ? (
+              <ul className="mt-3 flex flex-col gap-2">
+                {ELITE_UPCOMING_FEATURES.map((feature) => (
+                  <li
+                    key={feature.id}
+                    className="glass-inset rounded-chip px-3 py-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="text-[13.5px] font-medium leading-snug text-foreground">
+                        {feature.title}
+                      </p>
+                      {feature.eta ? (
+                        <span className="shrink-0 rounded-full bg-accent/12 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-accent">
+                          {feature.eta}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="mt-1 text-[12px] leading-snug text-foreground/55">
+                      {feature.blurb}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="mt-3 text-[12.5px] leading-snug text-foreground/55">
+                You are all caught up. New features land here before anyone
+                else sees them.
+              </p>
+            )}
+          </div>
+        ) : null}
+
         {/* ── AI features & subscription ── */}
         <div className="glass mt-3 overflow-hidden rounded-[22px]">
           <div className="divide-y divide-foreground/8">
@@ -787,9 +794,9 @@ export default function ProfilePage() {
             }}
             className="flex w-full items-center gap-3 rounded-[20px] px-4 py-3 text-left transition active:scale-[0.98]"
           >
-            <Trash2 className="h-4 w-4 shrink-0 text-foreground/40" />
+            <Trash2 className="h-4 w-4 shrink-0 text-red-500/70" />
             <div className="flex-1">
-              <p className="text-[13px] font-medium text-foreground/60">Delete account</p>
+              <p className="text-[13px] font-medium text-red-600/80">Delete account</p>
               <p className="text-[11px] text-foreground/40">Permanently remove your account and data</p>
             </div>
           </button>

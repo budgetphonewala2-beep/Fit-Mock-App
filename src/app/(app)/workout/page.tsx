@@ -51,6 +51,7 @@ import {
 } from "@/lib/home-session-autosave";
 import { FALLBACK_EXERCISE_VIDEO, findExerciseVideo } from "@/lib/exercise-video";
 import { getGoalCycle } from "@/lib/goal-cycle";
+import { PAYWALL_ENABLED } from "@/lib/billing-flags";
 import { nativeBridge } from "@/lib/native-bridge";
 import { getSessionStepCounter } from "@/lib/session-step-counter";
 import { ensureMicPermission, micBlockedMessage } from "@/lib/mic-permission";
@@ -2431,6 +2432,14 @@ function WorkoutPageContent() {
   const allDone =
     allIds.length > 0 &&
     allWorkoutCards.every((exercise) => isGymExerciseLogged(exercise));
+  // Once the selected day's session is finished -- every gym exercise logged,
+  // or a saved workoutLog flagged `completedSession` for either environment --
+  // the focus becomes a record, not a choice, so the dropdown locks.
+  const isSessionLockedForFocusChange =
+    allDone ||
+    state.workoutLogs.some(
+      (log) => log.sessionDate === selectedDate && log.completedSession,
+    );
   const hasAnyWorkoutProgress =
     selectedWorkoutEnvironment === "gym"
       ? loggedGymWorkoutCount > 0
@@ -3712,6 +3721,9 @@ function WorkoutPageContent() {
         ...nextDraft,
         load: savedLoad,
       });
+      if (!isGymExerciseLogged(exercise)) {
+        toggleExercise(exercise.sessionId, exercise.exerciseId, exercise.sessionDate);
+      }
     }
     setGymWeightPicker(null);
   };
@@ -3750,6 +3762,9 @@ function WorkoutPageContent() {
         ...nextDraft,
         reps: gymRepsPicker.value,
       });
+      if (!isGymExerciseLogged(exercise)) {
+        toggleExercise(exercise.sessionId, exercise.exerciseId, exercise.sessionDate);
+      }
     }
     setGymRepsPicker(null);
   };
@@ -4220,8 +4235,16 @@ function WorkoutPageContent() {
                   <button
                     type="button"
                     onClick={async () => {
-                      const minutes = selectedSession?.durationMin ?? 60;
-                      const text = workoutShareText(minutes);
+                      // Prefer what the user actually logged; fall back to the
+                      // plan's exercise count when the log isn't there yet.
+                      const todaysLog = state.workoutLogs.find(
+                        (log) => log.sessionDate === selectedDate,
+                      );
+                      const exercises =
+                        todaysLog?.exercisesCompleted.length ||
+                        selectedSession?.exercises.length ||
+                        0;
+                      const text = workoutShareText(exercises);
                       const subject = "Workout Complete!";
                       // Route through the native bridge so the OS share sheet
                       // opens in the Flutter shell too — a raw navigator.share
@@ -4229,7 +4252,7 @@ function WorkoutPageContent() {
                       // through to text-only if canvas fails.
                       try {
                         const image = await renderWorkoutShareCard({
-                          minutes,
+                          exercises,
                           userName: state.profile?.name?.split(" ")[0],
                         });
                         await nativeBridge.device.shareImage({
@@ -4591,19 +4614,25 @@ function WorkoutPageContent() {
   }
 
   // Today's focus picker. Rendered in the Gym hero and in the Home session
-  // bar, so it takes its text colour from wherever it sits.
-  const focusPicker = (
+  // bar, so it takes its text colour from wherever it sits. Once the day's
+  // session is done, the focus can no longer be changed: no chevron, no
+  // dropdown, just the label as a record of what was trained today.
+  const focusLabel =
+    focusMode === "rest"
+      ? "Rest day"
+      : focusMode === "customize"
+        ? customizeRoutineName || "Customize"
+        : activeCustomRoutineName || muscleFocusLabel;
+  const focusPicker = isSessionLockedForFocusChange ? (
+    <span className="inline-block text-current">{focusLabel}</span>
+  ) : (
     <span className="relative inline-block">
       <button
         type="button"
         onClick={() => setShowFocusDropdown((d) => !d)}
         className="inline-flex items-center gap-1 text-current transition hover:opacity-75"
       >
-        {focusMode === "rest"
-          ? "Rest day"
-          : focusMode === "customize"
-            ? customizeRoutineName || "Customize"
-            : activeCustomRoutineName || muscleFocusLabel}
+        {focusLabel}
         <ChevronDown
           className={cn(
             "h-4 w-4 opacity-70 transition-transform duration-200",
@@ -4755,7 +4784,7 @@ function WorkoutPageContent() {
     : homeElapsedSeconds > 0
       ? Math.max(0.03, clamp(homeElapsedSeconds / Math.max(homeTotalSeconds, 1), 0, 1))
       : 0;
-  // Daily wins, Protein, Plan day and Muscle coverage. Gym shows them as full
+  // Daily wins, Protein, Plan Track and Muscle coverage. Gym shows them as full
   // tiles under the hero; Home shows them as a row inside the session bar.
   const renderStatTiles = (variant: "full" | "mini") => (
     <div className={variant === "mini" ? undefined : "mt-2.5"}>
@@ -4793,8 +4822,8 @@ function WorkoutPageContent() {
           },
           {
             id: "plan",
-            label: "Plan day",
-            shortLabel: "Plan day",
+            label: "Plan Track",
+            shortLabel: "Plan Track",
             icon: CalendarDays,
             value: goalCycle ? goalCycle.dayNumber : 0,
             suffix: goalCycle ? `/${goalCycle.totalDays}` : "",
@@ -4806,14 +4835,16 @@ function WorkoutPageContent() {
           const TileIcon = tile.icon;
           // Only one tile reads as "active" (orange glass tint) at a time.
           // When the Coverage drawer is open, Coverage owns the highlight;
-          // otherwise Plan day carries the default emphasis.
+          // otherwise Plan Track carries the default emphasis.
           const isTint = tile.id === "plan" && !isCoverageExpanded;
           const tileSurface = cn(
             "w-full text-left transition active:scale-[0.98]",
             variant === "mini"
               ? "flex flex-col items-center justify-center rounded-[14px] px-1 py-1.5 text-center"
               : "flex h-[118px] flex-col rounded-[22px] px-3 py-3",
-            isTint ? "glass-tint" : variant === "mini" ? "glass-inset" : "glass",
+            isTint
+              ? "bg-accent text-white shadow-[0_10px_22px_rgba(242,132,58,0.28)]"
+              : variant === "mini" ? "glass-inset" : "glass",
           );
           const filledBars = Math.round(tile.ratio * 5);
           const fullBody = (
@@ -5468,7 +5499,7 @@ function WorkoutPageContent() {
                 <HeartPulse className="h-4 w-4 shrink-0 text-primary/60" />
               </div>
             ) : null
-          ) : (
+          ) : PAYWALL_ENABLED ? (
             // Starter home users don't get readiness-driven adaptation. This
             // card doubles as their conversion surface for Pro — the paywall
             // opens with feature=adaptive-coach so the copy is on-point.
@@ -5493,13 +5524,15 @@ function WorkoutPageContent() {
                 <ArrowRight className="h-3.5 w-3.5 shrink-0" />
               </div>
             </button>
-          )
-        ) : selectedWorkoutEnvironment === "home" && requiresReadinessBeforeStart ? (
+          ) : null
+        ) : selectedWorkoutEnvironment === "home" && requiresReadinessBeforeStart && (isPro || PAYWALL_ENABLED) ? (
           <button
             type="button"
             onClick={() => {
               if (!isPro) {
-                router.push("/paywall?upgrade=1&feature=adaptive-coach&return=/workout");
+                if (PAYWALL_ENABLED) {
+                  router.push("/paywall?upgrade=1&feature=adaptive-coach&return=/workout");
+                }
                 return;
               }
               window.dispatchEvent(new Event("dietfit-open-readiness-check-in"));
@@ -6675,6 +6708,9 @@ function WorkoutPageContent() {
             // onboarding and now tapped Home, or vice versa). Each gets its
             // own copy and CTA so the user knows where to go next.
             const isTierLock = !isPro && lockedEnvironmentPrompt === "home";
+            // Paywall-off: a tier-lock has nowhere useful to send the user, so
+            // the primary CTA collapses to a plain dismiss.
+            const showCta = !isTierLock || PAYWALL_ENABLED;
             const title = isTierLock
               ? "Home workouts are Pro"
               : `${lockedEnvironmentPrompt === "home" ? "Home" : "Gym"} workouts locked`;
@@ -6706,22 +6742,27 @@ function WorkoutPageContent() {
                   <p className="mt-1.5 text-[14px] leading-[1.5] text-foreground/58">
                     {blurb}
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setLockedEnvironmentPrompt(null);
-                      router.push(ctaHref);
-                    }}
-                    className="mt-4 flex h-11 w-full items-center justify-center rounded-full bg-primary-strong px-4 text-[13.5px] font-semibold text-white shadow-[0_10px_22px_rgba(12,39,35,0.22)] transition active:scale-[0.97]"
-                  >
-                    {ctaLabel}
-                  </button>
+                  {showCta ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLockedEnvironmentPrompt(null);
+                        router.push(ctaHref);
+                      }}
+                      className="mt-4 flex h-11 w-full items-center justify-center rounded-full bg-primary-strong px-4 text-[13.5px] font-semibold text-white shadow-[0_10px_22px_rgba(12,39,35,0.22)] transition active:scale-[0.97]"
+                    >
+                      {ctaLabel}
+                    </button>
+                  ) : null}
                   <button
                     type="button"
                     onClick={() => setLockedEnvironmentPrompt(null)}
-                    className="mt-2 w-full rounded-full px-4 py-2.5 text-[13px] font-semibold text-foreground/52 transition active:scale-[0.98]"
+                    className={cn(
+                      "w-full rounded-full px-4 py-2.5 text-[13px] font-semibold text-foreground/52 transition active:scale-[0.98]",
+                      showCta ? "mt-2" : "mt-4",
+                    )}
                   >
-                    Not now
+                    {showCta ? "Not now" : "Got it"}
                   </button>
                 </div>
               </div>

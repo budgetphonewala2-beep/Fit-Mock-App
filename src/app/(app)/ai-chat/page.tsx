@@ -543,6 +543,39 @@ export default function AiChatPage() {
     }
   }, [draft]);
 
+  // Pre-fill the composer from a ?prompt= query param so other screens (e.g.
+  // the Plan screen's coach prompt bubble) can deep-link here with a question
+  // already written. The user still has to tap send, so nothing goes out
+  // automatically. Strips the param from the URL after reading so a reload
+  // doesn't repeat the prefill.
+  //
+  // Starts a fresh thread so the contextual prompt (e.g. "I feel off track")
+  // doesn't tail onto whatever unrelated conversation the user last had open
+  // (e.g. an injury photo). The empty activeThreadId falls through to the
+  // greeting state, and askCoach() will mint a new thread on send.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    const prefill = url.searchParams.get("prompt");
+    if (!prefill) return;
+    setThreadSelection({ mode: "picked", id: null });
+    setHasSharedCoachContext(false);
+    setEditingMessageId(null);
+    setAttachedMedia(null);
+    setHistoryOpen(false);
+    setDraft(prefill);
+    url.searchParams.delete("prompt");
+    const next = url.pathname + (url.searchParams.toString() ? `?${url.searchParams}` : "") + url.hash;
+    window.history.replaceState({}, "", next);
+    queueMicrotask(() => {
+      const el = draftInputRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(prefill.length, prefill.length);
+      autoSizeComposer(el);
+    });
+  }, []);
+
   useEffect(() => {
     return () => {
       if (responseTimerRef.current) {
