@@ -65,6 +65,10 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Same mark as the native launch screen; the shell holds it on screen
+    # until the first page has painted (see _LaunchCover).
+    - assets/icons/splash.png
 
 # Regenerate with: dart run flutter_launcher_icons
 flutter_launcher_icons:

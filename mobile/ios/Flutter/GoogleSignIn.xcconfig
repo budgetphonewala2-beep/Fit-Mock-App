@@ -1,11 +1,11 @@
 // Google Sign-In URL scheme for iOS.
 //
-// Replace the value below with REVERSED_CLIENT_ID from
-// ios/Runner/GoogleService-Info.plist (download it from the Firebase console
-// after registering the iOS app with bundle id app.fitmonk.shell).
-// It looks like: com.googleusercontent.apps.892922968455-xxxxxxxxxxxx
+// This is REVERSED_CLIENT_ID from ios/Runner/GoogleService-Info.plist (the
+// Firebase iOS app for bundle id app.fitmonk.shell). It is committed so iOS
+// works out of the box the same way Android reads android/app/google-services.json.
+// codemagic.yaml rewrites this file from the injected plist when the
+// GOOGLE_SERVICE_INFO_PLIST secret is set.
 //
-// Placeholder must stay a valid URL scheme (letters, digits, . - + only):
-// App Store Connect rejects uploads otherwise. Until it is set, Google sign-in on iOS opens the picker but cannot return
-// to the app. Sign in with Apple and everything else work without it.
-GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.not-configured
+// Must stay a valid URL scheme (letters, digits, . - + only): App Store
+// Connect rejects uploads otherwise.
+GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.892922968455-5opcq6dijo1nes5urfdjssgo8sir95eq

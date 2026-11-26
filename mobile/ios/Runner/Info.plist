@@ -95,7 +95,7 @@
 		</array>
 	
 		<key>UIStatusBarStyle</key>
-		<string>UIStatusBarStyleDefault</string>
+		<string>UIStatusBarStyleDarkContent</string>
 		<key>UIViewControllerBasedStatusBarAppearance</key>
 		<true/>
 		<key>UIStatusBarHidden</key>

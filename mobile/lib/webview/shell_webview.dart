@@ -29,8 +29,12 @@ class _ShellWebViewState extends State<ShellWebView>
   final _picker = ImagePicker();
   PullToRefreshController? _pullToRefresh;
 
-  bool _loading = true;
+  // True until the first page has loaded. Until then the launch cover (same
+  // teal and mark as the native launch screen) stays up, so opening the app
+  // goes splash -> page with no blank frame and no stock spinner in between.
+  bool _launching = true;
   bool _errored = false;
+  Timer? _launchCoverTimeout;
   String? _bootstrapJs;
 
   StreamSubscription<Map<String, dynamic>>? _notifTapSub;
@@ -55,6 +59,8 @@ class _ShellWebViewState extends State<ShellWebView>
     );
 
     _prepareBootstrap();
+    // Never hold the cover forever if a load stalls without an error.
+    _launchCoverTimeout = Timer(const Duration(seconds: 10), _endLaunch);
 
     _notifTapSub =
         NotificationsService.instance.notificationTaps.listen((payload) {
@@ -76,6 +82,7 @@ class _ShellWebViewState extends State<ShellWebView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _launchCoverTimeout?.cancel();
     _notifTapSub?.cancel();
     final controller = _controller;
     if (controller != null) WebChannel.instance.detach(controller);
@@ -86,8 +93,49 @@ class _ShellWebViewState extends State<ShellWebView>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       WebChannel.instance.emit('app.foreground');
+      unawaited(_recoverIfBlank());
     } else if (state == AppLifecycleState.paused) {
       WebChannel.instance.emit('app.background');
+    }
+  }
+
+  void _endLaunch() {
+    _launchCoverTimeout?.cancel();
+    if (mounted && _launching) setState(() => _launching = false);
+  }
+
+  /// Coming back from another app. iOS may have killed the WebView's content
+  /// process while Fitmonk was in the background, which leaves a blank white
+  /// page that never repaints by itself. If the page has nothing rendered (or
+  /// doesn't answer at all), load it again.
+  Future<void> _recoverIfBlank() async {
+    final controller = _controller;
+    if (controller == null || _errored || _launching) return;
+    try {
+      final count = await controller
+          .evaluateJavascript(
+              source: 'document.body ? document.body.childElementCount : 0')
+          .timeout(const Duration(seconds: 2));
+      if (count is num && count > 0) return;
+    } catch (_) {
+      // No answer: the content process is gone. Fall through to reload.
+    }
+    debugPrint('[shell] blank page after resume, reloading');
+    await _reloadPage();
+  }
+
+  /// Reloads the current page, or the app's start page when there is no
+  /// committed URL to go back to.
+  Future<void> _reloadPage() async {
+    final controller = _controller;
+    if (controller == null) return;
+    final current = await controller.getUrl();
+    if (current == null ||
+        current.scheme == 'about' ||
+        current.toString().isEmpty) {
+      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(Env.shellUrl)));
+    } else {
+      await controller.reload();
     }
   }
 
@@ -257,16 +305,7 @@ class _ShellWebViewState extends State<ShellWebView>
 
   /// Retry after a failed load. A failed *first* load never commits a URL,
   /// so `reload()` would just reload about:blank (iOS) — go back to the app.
-  Future<void> _retry() async {
-    final controller = _controller;
-    if (controller == null) return;
-    final current = await controller.getUrl();
-    if (current == null || current.scheme == 'about' || current.toString().isEmpty) {
-      await controller.loadUrl(urlRequest: URLRequest(url: WebUri(Env.shellUrl)));
-    } else {
-      await controller.reload();
-    }
-  }
+  Future<void> _retry() => _reloadPage();
 
   Future<void> _openExternal(WebUri uri) async {
     final parsed = Uri.tryParse(uri.rawValue);
@@ -279,15 +318,8 @@ class _ShellWebViewState extends State<ShellWebView>
   @override
   Widget build(BuildContext context) {
     if (_bootstrapJs == null) {
-      // While PackageInfo resolves, show a bare sand-coloured scaffold that
-      // matches the NormalTheme windowBackground. The default Material
-      // Scaffold is white and the stock spinner tints it, which flashes for
-      // a frame or two between the teal launch splash and the WebView
-      // loader. This holds the sand through the transition instead.
-      return const Scaffold(
-        backgroundColor: Color(0xFFF5F1E8),
-        body: SizedBox.shrink(),
-      );
+      // While PackageInfo resolves, keep showing the launch screen.
+      return const _LaunchCover();
     }
 
     return PopScope(
@@ -308,18 +340,18 @@ class _ShellWebViewState extends State<ShellWebView>
         // window.visualViewport shrinks — useKeyboardInset on the web side
         // reads that to hide the bottom nav while typing.
         resizeToAvoidBottomInset: false,
-        // Match the web app's sand background (--background: #f5f1e8) so
-        // the strip reserved for the transparent Android nav / iOS home
-        // indicator blends into the page instead of showing a Material
-        // scaffold color.
-        backgroundColor: const Color(0xFFF5F1E8),
-        // Reserve both the status bar (top) and the Android nav / iOS home
-        // indicator (bottom) for the OS: the WebView never extends behind
-        // either strip, so the web app's bottom nav doesn't tuck under the
-        // system bar and doesn't have to guess a floor via env(). The web
-        // side keeps a small aesthetic gutter via --screen-pad-bottom.
+        // Transparent scaffold so the WebView can paint under the status
+        // bar. The body itself has the sand gradient (globals.css) that
+        // reaches edge-to-edge, which is what shows under the system bar
+        // instead of a flat cream strip.
+        backgroundColor: Colors.transparent,
+        // Reserve only the bottom strip (Android nav / iOS home indicator)
+        // for the OS. The top is free for the WebView: each page already
+        // uses env(safe-area-inset-top) via --safe-top for its own content
+        // padding, so content still sits below the status bar while the
+        // page background paints through it.
         body: SafeArea(
-          top: true,
+          top: false,
           bottom: true,
           child: Stack(
             children: [
@@ -392,12 +424,7 @@ class _ShellWebViewState extends State<ShellWebView>
                 },
                 onLoadStart: (_, __) {
                   WebChannel.instance.markPageLoading();
-                  if (mounted) {
-                    setState(() {
-                      _loading = true;
-                      _errored = false;
-                    });
-                  }
+                  if (mounted && _errored) setState(() => _errored = false);
                 },
                 onLoadStop: (controller, url) async {
                   _pullToRefresh?.endRefreshing();
@@ -405,7 +432,7 @@ class _ShellWebViewState extends State<ShellWebView>
                   // bootstrap is idempotent.
                   await controller.evaluateJavascript(source: _bootstrapJs!);
                   await WebChannel.instance.markPageReady();
-                  if (mounted) setState(() => _loading = false);
+                  _endLaunch();
                 },
                 onReceivedError: (controller, request, error) {
                   _pullToRefresh?.endRefreshing();
@@ -416,12 +443,8 @@ class _ShellWebViewState extends State<ShellWebView>
                   // a failure, so don't cover the page with the offline
                   // screen.
                   if (error.type == WebResourceErrorType.CANCELLED) return;
-                  if (mounted) {
-                    setState(() {
-                      _loading = false;
-                      _errored = true;
-                    });
-                  }
+                  _endLaunch();
+                  if (mounted) setState(() => _errored = true);
                 },
                 onPermissionRequest: (controller, request) async {
                   // Grant camera/mic/geo prompts inline; the web app is trusted.
@@ -430,17 +453,32 @@ class _ShellWebViewState extends State<ShellWebView>
                     action: PermissionResponseAction.GRANT,
                   );
                 },
+                // iOS kills the WebView's content process under memory
+                // pressure (often while another app is open), which leaves a
+                // white page. Load it again straight away.
+                onWebContentProcessDidTerminate: Platform.isIOS
+                    ? (_) {
+                        debugPrint('[shell] web content process ended, reloading');
+                        unawaited(_reloadPage());
+                      }
+                    : null,
                 shouldOverrideUrlLoading: _shouldOverride,
                 onConsoleMessage: (_, msg) {
                   if (kDebugMode) debugPrint('[web] ${msg.message}');
                 },
               ),
-              if (_loading && !_errored)
-                const Positioned.fill(
-                  child: IgnorePointer(
-                    child: Center(child: CircularProgressIndicator()),
+              // No native spinner after launch: the web app shows its own
+              // teal loader between screens.
+              Positioned.fill(
+                child: IgnorePointer(
+                  ignoring: !_launching,
+                  child: AnimatedOpacity(
+                    opacity: _launching && !_errored ? 1 : 0,
+                    duration: const Duration(milliseconds: 220),
+                    child: const _LaunchCover(),
                   ),
                 ),
+              ),
               if (_errored) _ErrorOverlay(onRetry: _retry),
             ],
           ),
@@ -489,3 +527,24 @@ class _ErrorOverlay extends StatelessWidget {
 }
 
 enum _MediaSource { camera, gallery }
+
+/// The native launch screen, drawn in Flutter: brand teal with the centred
+/// mark at the same size (288pt) as ios/Runner LaunchImage. Covers the gap
+/// between the OS splash and the web app's first paint.
+class _LaunchCover extends StatelessWidget {
+  const _LaunchCover();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: Color(0xFF0E4B45),
+      child: Center(
+        child: Image(
+          image: AssetImage('assets/icons/splash.png'),
+          width: 288,
+          height: 288,
+        ),
+      ),
+    );
+  }
+}

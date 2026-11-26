@@ -19,8 +19,8 @@ class AuthService {
 
   // scopes: default email+profile is enough for Firebase Auth's
   // GoogleAuthProvider.credential(idToken, accessToken).
-  // iOS: client id passed explicitly (Env.googleIosClientId); Android: read
-  // from google-services.json.
+  // iOS: the client id comes from the bundled GoogleService-Info.plist unless
+  // Env.googleIosClientId overrides it; Android reads google-services.json.
   final GoogleSignIn _google = GoogleSignIn(
     clientId: Platform.isIOS && Env.googleIosClientId.isNotEmpty
         ? Env.googleIosClientId
@@ -28,14 +28,11 @@ class AuthService {
   );
 
   Future<Map<String, Object?>> signInGoogle() async {
-    if (Platform.isIOS && Env.googleIosClientId.isEmpty) {
-      // Never reach GIDSignIn unconfigured: it throws an Objective-C
-      // exception that the plugin re-raises, killing the app.
-      throw AuthError(
-        'not_configured',
-        'Google sign-in is being set up for iPhone. Please try again after the next app update.',
-      );
-    }
+    // On iOS the client id comes from the bundled GoogleService-Info.plist
+    // (google_sign_in reads its CLIENT_ID when no clientId is passed), exactly
+    // like Android reads google-services.json. Env.googleIosClientId only
+    // overrides it when a build targets a different Firebase project. Don't
+    // pre-reject an empty value: that skipped the plist path entirely.
     // signIn() shows the account picker; silent flows are the wrong call here
     // because the user just tapped "Continue with Google" and expects the UI.
     final GoogleSignInAccount? account;
@@ -47,6 +44,17 @@ class AuthService {
       }
       if (e.code == 'network_error') {
         throw AuthError('network_error', 'No connection. Check your internet and try again.');
+      }
+      // GIDSignIn reports a missing/invalid client configuration as an error
+      // (the plugin catches the native exception instead of crashing).
+      final text = '${e.code} ${e.message ?? ''}'.toLowerCase();
+      if (text.contains('clientid') ||
+          text.contains('configuration') ||
+          text.contains('not found')) {
+        throw AuthError(
+          'not_configured',
+          'Google sign-in is not configured for this build. Please try again after the next app update.',
+        );
       }
       throw AuthError('google_failed', 'Google sign-in failed. Please try again.');
     }

@@ -14,6 +14,21 @@ Future<void> main() async {
   // navigation bar instead of parking it right on top of it.
   await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
 
+  // Transparent status and navigation bars so each page's background paints
+  // through to the device edges, matching how first-party apps look. All
+  // Fitmonk pages today have light top-of-screen content, so the system
+  // icons stay dark on both iOS and Android; when a page with a dark top
+  // lands later it can flip this via a bridge call.
+  SystemChrome.setSystemUIOverlayStyle(
+    const SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: Brightness.dark, // Android
+      statusBarBrightness: Brightness.light, // iOS (background is light)
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarIconBrightness: Brightness.dark,
+    ),
+  );
+
   // Start the WebView first: the web app is what the user is waiting for,
   // and it doesn't need Firebase, analytics, purchases or notifications to
   // load. Those used to run one after another before runApp, holding the

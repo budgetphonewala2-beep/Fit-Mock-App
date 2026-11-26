@@ -20,17 +20,25 @@ needs your Apple / Firebase accounts.
 
 ## 2. Firebase
 
-1. Firebase console → project `dietfit-f1353` → Add app → iOS, bundle id
+`Runner/GoogleService-Info.plist` (bundle id `app.fitmonk.shell`, project
+`dietfit-f1353`) and its reversed client id in
+`Flutter/GoogleSignIn.xcconfig` are **checked in and bundled with the Runner
+target**, so Firebase, push and Google sign-in work without any per-machine
+setup — the same way `android/app/google-services.json` works for Android.
+Only do the steps below if you are pointing the app at a *different* Firebase
+project.
+
+1. Firebase console → your project → Add app → iOS, bundle id
    `app.fitmonk.shell`.
-2. Download **`GoogleService-Info.plist`**. In Xcode, drag it into
-   `Runner/` (tick "Copy items" and the Runner target). Without it Firebase,
-   push and Google sign-in are off on iOS; the app still runs.
-3. Open the plist, copy **`REVERSED_CLIENT_ID`** into
+2. Download **`GoogleService-Info.plist`** over `Runner/GoogleService-Info.plist`
+   (it is already in the Runner target's Copy Bundle Resources).
+3. Copy its **`REVERSED_CLIENT_ID`** into
    `ios/Flutter/GoogleSignIn.xcconfig`:
    ```
    GOOGLE_REVERSED_CLIENT_ID = com.googleusercontent.apps.892922968455-xxxx
    ```
-   That is the URL scheme Google sign-in returns to.
+   That is the URL scheme Google sign-in returns to. (codemagic.yaml does both
+   steps automatically when `GOOGLE_SERVICE_INFO_PLIST` is set.)
 4. Project settings → Cloud Messaging → Apple app configuration → upload the
    APNs auth key (Key ID + Team ID).
 5. Authentication → Sign-in method → enable **Apple**. Fill in the Services

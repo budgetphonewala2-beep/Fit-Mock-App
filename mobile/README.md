@@ -124,8 +124,10 @@ Test with an App Store **sandbox tester** / TestFlight, and on Android with a
 Firebase project `dietfit-f1353`.
 
 - Android: `android/app/google-services.json` is checked in.
-- iOS: register `app.fitmonk.shell` and add `GoogleService-Info.plist`; see
-  `ios/README.md`.
+- iOS: `ios/Runner/GoogleService-Info.plist` is checked in (bundle id
+  `app.fitmonk.shell`, bundled as a Runner resource), and
+  `ios/Flutter/GoogleSignIn.xcconfig` carries its reversed client id, so
+  Firebase and Google Sign-In work out of the box.
 - Enable sign-in providers: **Google** and **Apple** (Authentication → Sign-in
   method).
 - FCM on iOS needs an APNs auth key uploaded under Project settings → Cloud
