@@ -11,8 +11,9 @@
 # One-time setup in Codemagic (Fit-Mock-App → Environment variables):
 #   group "fitmonk_ios"
 #     CERTIFICATE_PRIVATE_KEY     (secure) RSA key for the distribution cert
-#     QONVERSION_PROJECT_KEY      (secure) Qonversion project key
-#     GOOGLE_SERVICE_INFO_PLIST   (secure) base64 of ios/Runner/GoogleService-Info.plist
+#     QONVERSION_PROJECT_KEY      (secure) Android Play Billing only; iOS uses StoreKit
+#     GOOGLE_SERVICE_INFO_PLIST   (optional, secure) base64 of an override plist;
+#                                 ios/Runner/GoogleService-Info.plist is committed
 #     APP_STORE_CONNECT_ISSUER_ID       (secure) App Store Connect → Users and Access
 #     APP_STORE_CONNECT_KEY_IDENTIFIER  (secure)   → Integrations → App Store Connect API
 #     APP_STORE_CONNECT_PRIVATE_KEY     (secure) full contents of the AuthKey_XXXX.p8
@@ -62,8 +63,12 @@ definitions:
         fi
         GOOGLE_IOS_CLIENT_ID=""
         PLIST="ios/Runner/GoogleService-Info.plist"
+        # The plist is committed (like android/app/google-services.json), so a
+        # build only needs the secret to target a *different* Firebase project.
         if [ -n "${GOOGLE_SERVICE_INFO_PLIST:-}" ]; then
           echo "$GOOGLE_SERVICE_INFO_PLIST" | base64 --decode > "$PLIST"
+        fi
+        if [ -f "$PLIST" ]; then
           PLIST_BUNDLE=$(/usr/libexec/PlistBuddy -c "Print :BUNDLE_ID" "$PLIST")
           if [ "$PLIST_BUNDLE" != "$BUNDLE_ID" ]; then
             echo "GoogleService-Info.plist is for $PLIST_BUNDLE, expected $BUNDLE_ID" >&2
@@ -72,7 +77,8 @@ definitions:
           REVERSED=$(/usr/libexec/PlistBuddy -c "Print :REVERSED_CLIENT_ID" "$PLIST")
           GOOGLE_IOS_CLIENT_ID=$(/usr/libexec/PlistBuddy -c "Print :CLIENT_ID" "$PLIST")
           echo "GOOGLE_REVERSED_CLIENT_ID = $REVERSED" > ios/Flutter/GoogleSignIn.xcconfig
-          # Add the plist to the Runner target's bundle resources.
+          # Keep the plist in the Runner target's bundle resources (it is
+          # committed already; this covers a freshly decoded override).
           ruby -e '
             require "xcodeproj"
             project = Xcodeproj::Project.open("ios/Runner.xcodeproj")
@@ -84,10 +90,10 @@ definitions:
               project.save
             end
           '
-          echo "Firebase + Google Sign-In configured for iOS."
+          echo "Firebase + Google Sign-In configured for iOS from $PLIST."
         else
-          echo "WARNING: GOOGLE_SERVICE_INFO_PLIST is not set. Firebase (push, analytics)"
-          echo "WARNING: and Google Sign-In will be unavailable on iOS in this build."
+          echo "WARNING: no $PLIST and GOOGLE_SERVICE_INFO_PLIST not set."
+          echo "WARNING: Firebase (push, analytics) and Google Sign-In are off on iOS."
           # No Google client id: ship without the Google URL scheme rather than
           # a placeholder one.
           /usr/libexec/PlistBuddy -c "Delete :CFBundleURLTypes" ios/Runner/Info.plist || true
